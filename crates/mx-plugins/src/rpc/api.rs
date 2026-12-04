@@ -1,17 +1,23 @@
 use chrono::NaiveDate;
 use mx_core::json::Obj;
 use mx_core::model::{TabKind, Tint};
-use mx_core::ports::{BoxFuture, TermKey};
+use mx_core::ports::{BoxFuture, TermKey, TermText};
 use serde_json::Value;
 
 use super::{BadgeUpdate, RfwUpdate, RpcError};
 use crate::floats::FloatCorner;
-use crate::host_json::{ChatJson, FeatureJson, FolderJson, SessionJson, WorkspaceJson};
+use crate::host_json::{AppActionJson, ChatJson, FeatureJson, FolderJson, ScreenJson, SessionJson, WorkspaceJson};
 use crate::state::PluginInfo;
 use crate::ui::dialogs::{FormAnswer, InputRequest, PickRequest};
 use crate::ui::form::PluginForm;
 
 pub type HostResult<'a, T> = BoxFuture<'a, Result<T, RpcError>>;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ReadTerminal {
+    pub tab_id: Option<String>,
+    pub scrollback: usize,
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct SendText {
@@ -105,6 +111,53 @@ pub struct TabOwner {
     pub owner: Option<String>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Dir {
+    Left,
+    Right,
+    Up,
+    Down,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Edge {
+    Left,
+    Right,
+    Top,
+    Bottom,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PlaceHow {
+    Replace,
+    Beside,
+    Below,
+    Auto,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PanePlace {
+    pub tab_id: String,
+    pub how: PlaceHow,
+    pub target: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StripEntry {
+    pub id: String,
+    pub label: String,
+    pub active: bool,
+    pub badge: Option<String>,
+    pub tooltip: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScreenCreate {
+    pub name: String,
+    pub title: Option<String>,
+    pub scoped: Option<bool>,
+}
+
 pub trait PluginHostApi: Send + Sync {
     fn show_banner(&self, plugin: &PluginInfo, text: String, sticky: bool) -> HostResult<'_, ()>;
     fn notify(&self, plugin: &PluginInfo, title: String, body: String) -> HostResult<'_, ()>;
@@ -122,6 +175,7 @@ pub trait PluginHostApi: Send + Sync {
     fn chats(&self, plugin: &PluginInfo, day: NaiveDate) -> HostResult<'_, Vec<ChatJson>>;
     fn open_in_editor(&self, plugin: &PluginInfo, path: String, line: Option<i64>) -> HostResult<'_, ()>;
     fn send_text(&self, plugin: &PluginInfo, request: SendText) -> HostResult<'_, ()>;
+    fn read_terminal(&self, plugin: &PluginInfo, request: ReadTerminal) -> HostResult<'_, TermText>;
     fn open_claude(&self, plugin: &PluginInfo, request: OpenClaude) -> HostResult<'_, String>;
     fn open_shell(&self, plugin: &PluginInfo, request: OpenShell) -> HostResult<'_, String>;
     fn send_keys(&self, plugin: &PluginInfo, request: SendKeys) -> HostResult<'_, ()>;
@@ -154,4 +208,50 @@ pub trait PluginHostApi: Send + Sync {
     fn float_show(&self, plugin: &PluginInfo, request: FloatContent) -> HostResult<'_, ()>;
     fn float_update(&self, plugin: &PluginInfo, request: FloatContent) -> HostResult<'_, bool>;
     fn float_hide(&self, plugin: &PluginInfo, id: String) -> HostResult<'_, ()>;
+    fn screen_create(&self, plugin: &PluginInfo, request: ScreenCreate) -> HostResult<'_, String>;
+    fn screen_delete(&self, plugin: &PluginInfo, id: String) -> HostResult<'_, ()>;
+    fn screen_configure(&self, plugin: &PluginInfo, id: Option<String>, scoped: bool) -> HostResult<'_, ()>;
+    fn screens(&self, plugin: &PluginInfo) -> HostResult<'_, Vec<ScreenJson>>;
+    fn screen_enter(&self, plugin: &PluginInfo, id: Option<String>) -> HostResult<'_, ()>;
+    fn move_to_screen(
+        &self,
+        plugin: &PluginInfo,
+        tab_id: String,
+        screen: Option<String>,
+        follow: bool,
+    ) -> HostResult<'_, ()>;
+    fn add_to_screen(&self, plugin: &PluginInfo, tab_id: String, screen: Option<String>) -> HostResult<'_, ()>;
+    fn remove_from_screen(&self, plugin: &PluginInfo, tab_id: String, screen: Option<String>) -> HostResult<'_, ()>;
+    fn layout_get(&self, plugin: &PluginInfo, screen: Option<Option<String>>) -> HostResult<'_, Value>;
+    fn layout_set(&self, plugin: &PluginInfo, screen: Option<Option<String>>, tree: Value) -> HostResult<'_, ()>;
+    fn pane_focus(&self, plugin: &PluginInfo, tab_id: String) -> HostResult<'_, ()>;
+    fn pane_focus_toward(&self, plugin: &PluginInfo, dir: Dir) -> HostResult<'_, ()>;
+    fn pane_swap_toward(&self, plugin: &PluginInfo, dir: Dir) -> HostResult<'_, ()>;
+    fn pane_place(&self, plugin: &PluginInfo, request: PanePlace) -> HostResult<'_, ()>;
+    fn pane_unplace(&self, plugin: &PluginInfo, tab_id: String) -> HostResult<'_, ()>;
+    fn pane_drop_at_edge(&self, plugin: &PluginInfo, tab_id: String, edge: Edge) -> HostResult<'_, ()>;
+    fn pane_zoom(&self, plugin: &PluginInfo, tab_id: Option<String>) -> HostResult<'_, ()>;
+    fn pane_equalize(&self, plugin: &PluginInfo) -> HostResult<'_, ()>;
+    fn pane_undo(&self, plugin: &PluginInfo) -> HostResult<'_, ()>;
+    fn pane_pin(&self, plugin: &PluginInfo, tab_id: String) -> HostResult<'_, ()>;
+    fn sidebar_show(&self, plugin: &PluginInfo, view: String) -> HostResult<'_, ()>;
+    fn sidebar_toggle(&self, plugin: &PluginInfo) -> HostResult<'_, ()>;
+    fn strip_set(&self, plugin: &PluginInfo, items: Vec<StripEntry>) -> HostResult<'_, ()>;
+    fn strip_clear(&self, plugin: &PluginInfo) -> HostResult<'_, ()>;
+    fn app_actions(&self, plugin: &PluginInfo) -> HostResult<'_, Vec<AppActionJson>>;
+    fn app_run(&self, plugin: &PluginInfo, id: String, args: Option<Value>) -> HostResult<'_, ()>;
+    fn app_settings_get(&self, plugin: &PluginInfo, key: Option<String>) -> HostResult<'_, Value>;
+    fn app_settings_set(&self, plugin: &PluginInfo, key: String, value: Value) -> HostResult<'_, ()>;
+    fn plugin_settings_get(&self, plugin: &PluginInfo, target: String, key: Option<String>) -> HostResult<'_, Value>;
+    fn plugin_settings_set(
+        &self,
+        plugin: &PluginInfo,
+        target: String,
+        key: String,
+        value: Option<Value>,
+    ) -> HostResult<'_, ()>;
+    fn app_close_tab(&self, plugin: &PluginInfo, tab_id: String, caller: Option<String>) -> HostResult<'_, ()>;
+    fn reader_open_file(&self, plugin: &PluginInfo, path: String) -> HostResult<'_, String>;
+    fn folder_add(&self, plugin: &PluginInfo, path: String) -> HostResult<'_, ()>;
+    fn folder_remove(&self, plugin: &PluginInfo, path: String) -> HostResult<'_, ()>;
 }

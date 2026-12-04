@@ -1,5 +1,6 @@
 mod commands;
 mod contributes;
+mod keybindings;
 mod settings;
 mod tools;
 
@@ -12,6 +13,7 @@ use regex::Regex;
 use serde_json::Value;
 
 pub use commands::{CommandTarget, PluginCommand};
+pub use keybindings::{PluginKeybinding, is_binding_id};
 pub use settings::{PluginSetting, SettingOption, SettingType};
 pub use tools::{PluginTool, RESERVED_TOOLS};
 
@@ -56,6 +58,7 @@ pub struct PluginManifest {
     pub screen_home: Option<String>,
     pub suggestions: Option<String>,
     pub tools: Vec<PluginTool>,
+    pub keybindings: Vec<PluginKeybinding>,
 }
 
 static PLUGIN_ID: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[a-z0-9][a-z0-9._-]*$").unwrap());
@@ -150,7 +153,7 @@ impl PluginManifest {
         let contributes = j.get("contributes").and_then(Value::as_object).unwrap_or(&empty);
         let commands =
             commands::parse_commands(&id, contributes.get("commands"), main.is_some(), linux, &mut warnings)?;
-        let c = contributes::parse(contributes, &id, &commands, main.is_some(), &mut warnings)?;
+        let c = contributes::parse(contributes, &id, &commands, main.is_some(), linux, &mut warnings)?;
         let name = match j.get("name") {
             Some(Value::String(n)) if !n.trim().is_empty() => n.trim().to_owned(),
             _ => id.clone(),
@@ -179,6 +182,7 @@ impl PluginManifest {
             screen_home: c.screen_home,
             suggestions: c.suggestions,
             tools: c.tools,
+            keybindings: c.keybindings,
             id,
         })
     }
@@ -198,14 +202,38 @@ impl PluginManifest {
     }
 }
 
+pub fn platform_key() -> String {
+    let os = match std::env::consts::OS {
+        "macos" => "darwin",
+        other => other,
+    };
+    let arch = match std::env::consts::ARCH {
+        "x86_64" => "x64",
+        "aarch64" => "arm64",
+        other => other,
+    };
+    format!("{os}-{arch}")
+}
+
 fn parse_main(raw: Option<&Value>) -> Result<Option<Vec<String>>, ManifestError> {
+    const SHAPE: &str = "\"main\" é uma lista: [\"node\", \"main.js\"]";
+    fn command(list: &[Value]) -> Option<Vec<String>> {
+        (!list.is_empty() && list.iter().all(Value::is_string))
+            .then(|| list.iter().filter_map(Value::as_str).map(str::to_owned).collect())
+    }
     match raw {
         None | Some(Value::Null) => Ok(None),
         Some(Value::String(cmd)) if !cmd.trim().is_empty() => Ok(Some(vec![cmd.trim().to_owned()])),
-        Some(Value::Array(list)) if !list.is_empty() && list.iter().all(Value::is_string) => {
-            Ok(Some(list.iter().filter_map(Value::as_str).map(str::to_owned).collect()))
+        Some(Value::Array(list)) => command(list).map(Some).ok_or_else(|| ManifestError::new(SHAPE)),
+        Some(Value::Object(by_platform)) => {
+            let chosen = by_platform.get(&platform_key()).or_else(|| by_platform.get("default"));
+            match chosen {
+                None => Err(ManifestError::new("o plugin não tem binário para este sistema")),
+                Some(Value::Array(list)) => command(list).map(Some).ok_or_else(|| ManifestError::new(SHAPE)),
+                Some(_) => Err(ManifestError::new(SHAPE)),
+            }
         }
-        _ => Err(ManifestError::new("\"main\" é uma lista: [\"node\", \"main.js\"]")),
+        _ => Err(ManifestError::new(SHAPE)),
     }
 }
 

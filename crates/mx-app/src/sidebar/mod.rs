@@ -2,6 +2,7 @@ mod active_tray;
 pub mod glyph;
 mod row_drag;
 mod search;
+mod strip;
 mod tab_row;
 mod trays;
 mod tree;
@@ -121,6 +122,7 @@ impl Sidebar {
             now: at,
             row_hint: self.row_hint.as_ref(),
             lifted: self.lifted.as_ref(),
+            scope: store.screen_scoped().then(|| store.screen().map(str::to_owned)),
         };
         let filtering = store.filtering();
         let mut items: Vec<AnyElement> = Vec::new();
@@ -246,7 +248,7 @@ fn plugin_buttons(mx: &Mx, host: &Entity<StoreHost>, store: &Store) -> Vec<AnyEl
             };
             let host = host.clone();
             strip_button(mx, SharedString::from(format!("footer-plugin:{full_id}")), c.title.into())
-                .on_click(move |_, _, cx| update_store(&host, cx, |s| s.run_plugin_command(&full_id, None)))
+                .on_click(move |_, _, cx| update_store(&host, cx, |s| s.run_plugin_command(&full_id, None, None)))
                 .child(glyph)
                 .into_any_element()
         })
@@ -316,6 +318,7 @@ impl Render for Sidebar {
         }
         frame
             .child(self.header(&mx, window, cx))
+            .children(strip::strip(&mx, &self.host, &self.host.read(cx).store))
             .child(self.list(&mx, now, cx))
             .child(self.footer(&mx, cx))
     }

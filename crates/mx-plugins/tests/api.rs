@@ -96,6 +96,7 @@ async fn gated_methods_need_their_permission() {
         ("window.notify", "notifications"),
         ("chats.list", "hooks"),
         ("terminal.sendText", "terminal.write"),
+        ("terminal.read", "terminal.read"),
         ("session.openClaude", "sessions.create"),
         ("session.openShell", "sessions.create"),
     ] {
@@ -236,6 +237,8 @@ fn session(id: &str, owner: Option<&str>, tag: Option<&str>) -> SessionJson {
         owner: owner.map(str::to_owned),
         owner_tag: tag.map(str::to_owned),
         embedded: false,
+        screen: Some("desk/2".into()),
+        screens: vec![Some("desk/2".into()), None],
         activity: SessionActivity { prompts: 1, tools: 2, touched: vec![], last_prompt: None, last_message: None },
     }
 }
@@ -252,6 +255,8 @@ async fn the_owner_tag_is_private_and_activity_needs_hooks() {
     assert_eq!(first["project"], json!("login quebrado"));
     assert_eq!(first["featureOrHotfixKind"], json!("hotfix"));
     assert_eq!(first["workspaces"], json!(["ATRIUM"]));
+    assert_eq!(first["screen"], json!("desk/2"));
+    assert_eq!(first["screens"], json!(["desk/2", null]));
     let q = info(json!({"id": "q", "version": "1", "main": ["x"], "permissions": ["hooks"]}));
     let (out, _) = call(host(), &q, "sessions.list", json!({})).await;
     let first = out.unwrap()[0].clone();
@@ -309,4 +314,14 @@ async fn markdown_and_editor_and_send_text_pass_their_params() {
     assert_eq!(h.calls(), ["editor /a Some(12)"]);
     let (_, h) = call(FakeHost::default(), &p, "terminal.sendText", json!({"text": "ls", "submit": true})).await;
     assert_eq!(h.calls(), [r#"send SendText { text: "ls", submit: true, tab_id: None }"#]);
+}
+
+#[tokio::test]
+async fn terminal_read_clamps_scrollback_and_shapes_the_answer() {
+    let p = info(json!({"id": "p", "version": "1", "permissions": ["terminal.read"]}));
+    let (out, h) = call(FakeHost::default(), &p, "terminal.read", json!({"tabId": "t", "scrollback": 99999})).await;
+    assert_eq!(out.unwrap(), json!({"text": "oi", "cursor": {"row": 1, "col": 2}, "rows": 24, "cols": 80}));
+    assert_eq!(h.calls(), [r#"read ReadTerminal { tab_id: Some("t"), scrollback: 10000 }"#]);
+    let (_, h) = call(FakeHost::default(), &p, "terminal.read", json!({})).await;
+    assert_eq!(h.calls(), [r#"read ReadTerminal { tab_id: None, scrollback: 0 }"#]);
 }

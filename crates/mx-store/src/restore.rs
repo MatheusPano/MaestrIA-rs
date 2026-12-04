@@ -64,29 +64,36 @@ impl Store {
             r.load(&serde_json::Value::Object(self.prefs.plugins.clone()));
         }
         self.settle_theme();
-        if let Some(layout) = c.layout {
-            self.restore_layout(&layout);
-        }
+        self.plugin.screens.scoped_sessions = c.scoped_sessions;
+        let layout = c.layout.unwrap_or_default();
+        let restored = self.restore_panes(&layout);
+        self.restore_free_screens(&c.screens, &restored);
+        self.restore_sessions_tree(&layout, &restored);
+        self.own_every_tree();
+        self.enter_saved_screen(c.current_screen);
+    }
+
+    pub(crate) fn theme_known(&self, id: &str) -> bool {
+        mx_theme::built_in(id).is_some()
+            || self.plugin.registry.as_ref().is_some_and(|r| r.themes().extra().iter().any(|p| p.id == id))
     }
 
     pub(crate) fn settle_theme(&mut self) {
-        let themes = self.plugin.registry.as_ref().map(mx_plugins::Plugins::themes);
-        let known = |id: &str| {
-            mx_theme::built_in(id).is_some() || themes.as_ref().is_some_and(|t| t.extra().iter().any(|p| p.id == id))
-        };
-        if known(&self.prefs.theme) {
+        if self.theme_known(&self.prefs.theme) {
             return;
         }
-        if let Some(to) = mx_theme::retired_alias(&self.prefs.theme).filter(|to| known(to)) {
+        if let Some(to) = mx_theme::retired_alias(&self.prefs.theme).filter(|to| self.theme_known(to)) {
             self.prefs.theme = to.to_owned();
             self.mark(Areas::PREFS);
         }
     }
 
     pub fn restore_layout(&mut self, layout: &Layout) {
-        if layout.panes.is_empty() {
-            return;
-        }
+        let restored = self.restore_panes(layout);
+        self.restore_sessions_tree(layout, &restored);
+    }
+
+    fn restore_panes(&mut self, layout: &Layout) -> Vec<Option<String>> {
         let now = self.now();
         self.restoring = true;
         let mut restored = Vec::with_capacity(layout.panes.len());
@@ -103,9 +110,9 @@ impl Store {
                     tab.hooks.plans.extend(entry.plans);
                     tab.hooks.suggestions.extend(entry.suggestions);
                     tab.done = entry.done;
-                    tab.pinned = entry.pinned;
                     tab.in_active_tray = entry.in_active_tray;
                     tab.hotkey = entry.hotkey.as_deref().and_then(crate::tabs_ops::valid_hotkey);
+                    tab.memberships = entry.memberships.clone();
                     if known_group.is_some() {
                         tab.group_id = known_group;
                     }
@@ -114,7 +121,14 @@ impl Store {
             restored.push(id);
         }
         self.restoring = false;
-        let Some(r) = restore_tree(layout, &restored) else {
+        restored
+    }
+
+    fn restore_sessions_tree(&mut self, layout: &Layout, restored: &[Option<String>]) {
+        if layout.panes.is_empty() {
+            return;
+        }
+        let Some(r) = restore_tree(layout, restored) else {
             return;
         };
         if let TreeRestore::Replace(tree) = r.tree {

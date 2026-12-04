@@ -4,7 +4,7 @@ use chrono::{Local, TimeZone};
 use mx_core::json::Obj;
 use mx_core::layout::{Axis, PaneNode};
 use mx_core::model::sidebar::{RowKey, folders_of, sidebar_rows};
-use mx_core::model::{FeatureOrHotfix, FeatureOrHotfixKind, Folder, Workspace};
+use mx_core::model::{FeatureOrHotfix, FeatureOrHotfixKind, Folder, Membership, Workspace};
 use mx_core::persist::*;
 use mx_core::text::Time;
 use serde_json::{Value, json};
@@ -524,7 +524,7 @@ fn pane_entries_read_legacy_keys_and_kinds() {
     assert_eq!(e.touched, ["/a"]);
     assert_eq!(e.plans.len(), 1);
     assert_eq!(e.suggestions.len(), 1);
-    assert!(e.done && !e.pinned);
+    assert!(e.done && e.memberships.is_empty());
     assert_eq!(e.group.as_deref(), Some("gp1"));
     let reader = PaneEntry::parse(&obj(json!({"kind": "reader", "cwd": "/r"})), now());
     assert_eq!(reader.doc, None);
@@ -590,4 +590,47 @@ fn the_equalize_shape_round_trips_and_rows_is_never_written() {
     assert!(Config::default().to_json().get("equalizeShape").is_none());
     let (odd, _) = Config::from_json(&obj(json!({"equalizeShape": "spiral"})));
     assert_eq!(odd.equalize_shape, EqualizeShape::Rows);
+}
+
+#[test]
+fn free_screens_and_the_current_one_round_trip() {
+    let j = obj(json!({
+        "screens": [
+            {"id": "desk/2", "plugin": "desk", "title": "Dois", "scoped": true, "tree": 0, "focused": 0},
+            {"id": "desk/3", "plugin": "desk"},
+            {"plugin": "desk"},
+        ],
+        "currentScreen": "desk/2",
+        "scopedSessions": "desk",
+    }));
+    let (c, skipped) = Config::from_json(&j);
+    assert_eq!(skipped.0, ["screen"]);
+    assert_eq!(c.screens.len(), 2);
+    assert_eq!(c.screens[0], SavedScreen { id: "desk/2".into(), plugin: "desk".into(), title: "Dois".into(), scoped: true, tree: Some(json!(0)), focused: 0 });
+    assert_eq!((c.screens[1].title.as_str(), c.screens[1].scoped, c.screens[1].focused), ("desk/3", false, -1));
+    assert_eq!(c.current_screen.as_deref(), Some("desk/2"));
+    assert_eq!(c.scoped_sessions.as_deref(), Some("desk"));
+    let written = c.to_json();
+    assert_eq!(written["screens"][0], json!({"id": "desk/2", "plugin": "desk", "title": "Dois", "scoped": true, "tree": 0, "focused": 0}));
+    assert_eq!(written["currentScreen"], "desk/2");
+    assert_eq!(written["scopedSessions"], "desk");
+    let keys: Vec<&String> = written.as_object().unwrap().keys().collect();
+    assert_eq!(keys.last().map(|k| k.as_str()), Some("layout"));
+}
+
+#[test]
+fn a_pane_remembers_its_screen() {
+    let e = PaneEntry::parse(&obj(json!({"kind": "claude", "cwd": "/x", "screen": "desk/2"})), now());
+    assert_eq!(e.memberships, [Membership::on(Some("desk/2".into()))]);
+    assert!(PaneEntry::parse(&obj(json!({"kind": "claude"})), now()).memberships.is_empty());
+    let pinned = PaneEntry::parse(&obj(json!({"kind": "claude", "pinned": true})), now());
+    assert_eq!(pinned.memberships, [Membership { screen: None, pinned: true }]);
+}
+
+#[test]
+fn a_pane_remembers_every_screen_it_is_on() {
+    let raw = json!({"kind": "claude", "screen": "desk/2", "pinned": true,
+        "screens": [{"id": "desk/2"}, {"id": null, "pinned": true}, {"id": 3}, "x"]});
+    let e = PaneEntry::parse(&obj(raw), now());
+    assert_eq!(e.memberships, [Membership::on(Some("desk/2".into())), Membership { screen: None, pinned: true }]);
 }

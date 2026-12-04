@@ -37,6 +37,8 @@ pub struct SessionJson {
     pub owner: Option<String>,
     pub owner_tag: Option<String>,
     pub embedded: bool,
+    pub screen: Option<String>,
+    pub screens: Vec<Option<String>>,
     pub activity: SessionActivity,
 }
 
@@ -99,6 +101,8 @@ impl SessionJson {
         m.insert("context".into(), context_json(self.context.as_ref()));
         m.insert("owner".into(), opt(&self.owner));
         m.insert("embedded".into(), Value::from(self.embedded));
+        m.insert("screen".into(), opt(&self.screen));
+        m.insert("screens".into(), self.screens.iter().map(opt).collect());
         if self.owner.as_deref() == Some(caller_id) {
             m.insert("tag".into(), opt(&self.owner_tag));
         }
@@ -112,6 +116,54 @@ impl SessionJson {
             act.insert("lastMessage".into(), opt(&a.last_message));
             m.insert("activity".into(), Value::Object(act));
         }
+        Value::Object(m)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScreenJson {
+    pub id: Option<String>,
+    pub title: String,
+    pub owner: Option<String>,
+    pub current: bool,
+    pub scoped: bool,
+    pub tabs: Vec<String>,
+    pub focused: Option<String>,
+}
+
+impl ScreenJson {
+    pub fn to_json(&self) -> Value {
+        let mut m = Map::new();
+        m.insert("id".into(), opt(&self.id));
+        m.insert("title".into(), Value::from(self.title.clone()));
+        m.insert("owner".into(), opt(&self.owner));
+        m.insert("current".into(), Value::from(self.current));
+        m.insert("scoped".into(), Value::from(self.scoped));
+        m.insert("tabs".into(), strings(&self.tabs));
+        m.insert("focused".into(), opt(&self.focused));
+        Value::Object(m)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AppActionJson {
+    pub id: String,
+    pub label: String,
+    pub key: Option<String>,
+    pub ui: bool,
+    pub destructive: bool,
+    pub source: String,
+}
+
+impl AppActionJson {
+    pub fn to_json(&self) -> Value {
+        let mut m = Map::new();
+        m.insert("id".into(), Value::from(self.id.clone()));
+        m.insert("label".into(), Value::from(self.label.clone()));
+        m.insert("key".into(), opt(&self.key));
+        m.insert("ui".into(), Value::from(self.ui));
+        m.insert("destructive".into(), Value::from(self.destructive));
+        m.insert("source".into(), Value::from(self.source.clone()));
         Value::Object(m)
     }
 }

@@ -20,6 +20,7 @@ fn shortcuts() -> Vec<ShortcutRow> {
         label: label.into(),
         hint: hint.map(Into::into),
         group: group.into(),
+        group_title: group.into(),
         chords: chords.iter().map(|c| chord(c)).collect(),
         changed,
     };
@@ -32,6 +33,23 @@ fn shortcuts() -> Vec<ShortcutRow> {
         row("search", "Buscar na lateral", Some("Foca o campo de busca; Esc limpa e devolve o teclado"), "Navegação", &["Ctrl+Alt+F"], false),
         row("zoom-in", "Aumentar o corpo do painel", Some("Só o painel em foco; a base de todos está em aparência"), "Exibição", &["Ctrl+=", "Ctrl+Shift+="], false),
         row("settings", "Configurações", Some("Esta tela"), "Janela", &["Ctrl+,", "Ctrl+Shift+P"], false),
+    ]
+}
+
+fn plugin_shortcuts() -> Vec<ShortcutRow> {
+    let row = |n: u8, chords: Vec<(String, String)>, changed: bool| ShortcutRow {
+        action: format!("maestria.desktops:goto#{}", n - 1),
+        label: format!("ir para o desktop · n={n}"),
+        hint: None,
+        group: "maestria.desktops".into(),
+        group_title: "Desktops".into(),
+        chords,
+        changed,
+    };
+    vec![
+        row(1, vec![("ctrl+alt+1".into(), "Ctrl+Alt+1".into())], false),
+        row(2, vec![("super+2".into(), "Super+2".into())], true),
+        row(3, vec![], true),
     ]
 }
 
@@ -50,6 +68,7 @@ pub fn data() -> SettingsData {
         status_bar_top: false,
         active_tray: false,
         shortcuts: shortcuts(),
+        plugin_shortcuts: plugin_shortcuts(),
         fixed: fixed_rows(true),
         launchers: vec![
             LauncherRow { id: "l1".into(), name: "btop".into(), command: "btop".into(), icon: LauncherIcon::Monitor, open: 1 },

@@ -44,6 +44,7 @@ pub(crate) enum Done {
     Banner { text: String, sticky: bool },
     OfferFailed { plugin: String, task: String, message: String },
     PluginsChanged,
+    FolderToRemove { root: String, reply: crate::plugins::Reply<()> },
 }
 
 #[derive(Clone)]
@@ -169,6 +170,7 @@ impl Store {
                 self.finish(done);
             }
         }
+        self.announce_layout();
     }
 
     fn finish(&mut self, done: Done) {
@@ -188,6 +190,7 @@ impl Store {
             Done::Banner { text, sticky } => self.show_banner_with(&text, sticky),
             Done::OfferFailed { plugin, task, message } => self.offer_failed(&plugin, &task, &message),
             Done::PluginsChanged => self.plugins_changed(),
+            Done::FolderToRemove { root, reply } => self.folder_to_remove(&root, reply),
             Done::MarkdownChosen { path, place } => {
                 if let Some(path) = path {
                     self.show_file(&path, place);

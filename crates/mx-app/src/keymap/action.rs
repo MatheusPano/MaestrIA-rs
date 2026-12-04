@@ -185,6 +185,21 @@ impl Action {
         self.info().group
     }
 
+    pub fn opens_ui(self) -> bool {
+        matches!(
+            self,
+            Action::Settings | Action::Task | Action::Rename | Action::FindInPane | Action::Search | Action::Markdown
+        )
+    }
+
+    pub fn opens_sessions(self) -> bool {
+        matches!(self, Action::Claude | Action::Shell | Action::Task | Action::ShellRight | Action::ShellBelow)
+    }
+
+    pub fn closes_sessions(self) -> bool {
+        matches!(self, Action::Close | Action::CloseSettled | Action::Restart | Action::RestartAll)
+    }
+
     pub fn by_id(id: &str) -> Option<Action> {
         Action::ALL.into_iter().find(|a| a.id() == id)
     }
@@ -199,7 +214,7 @@ fn c(ch: char) -> Key {
 }
 
 fn ch(key: Key, ctrl: bool, shift: bool, alt: bool, meta: bool) -> Chord {
-    Chord { key, meta, control: ctrl, alt, shift }
+    Chord { key, meta, control: ctrl, alt, shift, sup: false }
 }
 
 fn cmd(key: Key) -> Chord {

@@ -1,10 +1,11 @@
 use std::sync::Mutex;
 
 use chrono::NaiveDate;
-use mx_plugins::host_json::{ChatJson, FeatureJson, FolderJson, SessionJson, WorkspaceJson};
+use mx_plugins::host_json::{AppActionJson, ChatJson, FeatureJson, FolderJson, ScreenJson, SessionJson, WorkspaceJson};
 use mx_core::model::{TabKind, Tint};
+use mx_core::ports::TermText;
 use mx_plugins::rpc::{
-    CreatedSession, FloatContent, HostResult, OpenClaude, OpenShell, SendKeys, SendText, SidebarUpdate,
+    CreatedSession, Dir, Edge, FloatContent, HostResult, PanePlace, ScreenCreate, StripEntry, OpenClaude, OpenShell, ReadTerminal, SendKeys, SendText, SidebarUpdate,
     SuggestionCreated, TabOwner, ViewOpen, ViewUpdate,
 };
 use mx_plugins::ui::dialogs::{FormAnswer, InputRequest, PickRequest};
@@ -24,6 +25,8 @@ pub struct FakeHost {
     pub pick_last: bool,
     pub input_answer: Option<String>,
     pub float_shown: bool,
+    pub screens: Vec<ScreenJson>,
+    pub actions: Vec<AppActionJson>,
 }
 
 fn done<'a, T: Send + 'a>(v: Result<T, RpcError>) -> HostResult<'a, T> {
@@ -105,6 +108,10 @@ impl PluginHostApi for FakeHost {
     fn send_text(&self, _: &PluginInfo, r: SendText) -> HostResult<'_, ()> {
         self.rec(format!("send {:?}", r));
         done(Ok(()))
+    }
+    fn read_terminal(&self, _: &PluginInfo, r: ReadTerminal) -> HostResult<'_, TermText> {
+        self.rec(format!("read {:?}", r));
+        done(Ok(TermText { text: "oi".into(), cursor: (1, 2), rows: 24, cols: 80 }))
     }
     fn open_claude(&self, _: &PluginInfo, r: OpenClaude) -> HostResult<'_, String> {
         self.rec(format!("claude {:?}", r));
@@ -198,6 +205,140 @@ impl PluginHostApi for FakeHost {
     }
     fn float_hide(&self, _: &PluginInfo, id: String) -> HostResult<'_, ()> {
         self.rec(format!("float.hide {id}"));
+        done(Ok(()))
+    }
+    fn screen_create(&self, _: &PluginInfo, r: ScreenCreate) -> HostResult<'_, String> {
+        self.rec(format!("screen.create {r:?}"));
+        done(Ok(format!("p/{}", r.name)))
+    }
+    fn screen_delete(&self, _: &PluginInfo, id: String) -> HostResult<'_, ()> {
+        self.rec(format!("screen.delete {id}"));
+        done(Ok(()))
+    }
+    fn screen_configure(&self, _: &PluginInfo, id: Option<String>, scoped: bool) -> HostResult<'_, ()> {
+        self.rec(format!("screen.configure {id:?} {scoped}"));
+        done(Ok(()))
+    }
+    fn screens(&self, _: &PluginInfo) -> HostResult<'_, Vec<ScreenJson>> {
+        done(Ok(self.screens.clone()))
+    }
+    fn screen_enter(&self, _: &PluginInfo, id: Option<String>) -> HostResult<'_, ()> {
+        self.rec(format!("screen.enter {id:?}"));
+        done(Ok(()))
+    }
+    fn move_to_screen(&self, _: &PluginInfo, tab: String, screen: Option<String>, follow: bool) -> HostResult<'_, ()> {
+        self.rec(format!("tab.moveToScreen {tab} {screen:?} {follow}"));
+        done(Ok(()))
+    }
+    fn add_to_screen(&self, _: &PluginInfo, tab: String, screen: Option<String>) -> HostResult<'_, ()> {
+        self.rec(format!("tab.addToScreen {tab} {screen:?}"));
+        done(Ok(()))
+    }
+    fn remove_from_screen(&self, _: &PluginInfo, tab: String, screen: Option<String>) -> HostResult<'_, ()> {
+        self.rec(format!("tab.removeFromScreen {tab} {screen:?}"));
+        done(Ok(()))
+    }
+    fn layout_get(&self, _: &PluginInfo, screen: Option<Option<String>>) -> HostResult<'_, Value> {
+        self.rec(format!("layout.get {screen:?}"));
+        done(Ok(serde_json::json!({"tree": null, "focused": null, "zoomed": null})))
+    }
+    fn layout_set(&self, _: &PluginInfo, screen: Option<Option<String>>, tree: Value) -> HostResult<'_, ()> {
+        self.rec(format!("layout.set {screen:?} {tree}"));
+        done(Ok(()))
+    }
+    fn pane_focus(&self, _: &PluginInfo, tab: String) -> HostResult<'_, ()> {
+        self.rec(format!("pane.focus {tab}"));
+        done(Ok(()))
+    }
+    fn pane_focus_toward(&self, _: &PluginInfo, dir: Dir) -> HostResult<'_, ()> {
+        self.rec(format!("pane.focusToward {dir:?}"));
+        done(Ok(()))
+    }
+    fn pane_swap_toward(&self, _: &PluginInfo, dir: Dir) -> HostResult<'_, ()> {
+        self.rec(format!("pane.swapToward {dir:?}"));
+        done(Ok(()))
+    }
+    fn pane_place(&self, _: &PluginInfo, r: PanePlace) -> HostResult<'_, ()> {
+        self.rec(format!("pane.place {r:?}"));
+        done(Ok(()))
+    }
+    fn pane_unplace(&self, _: &PluginInfo, tab: String) -> HostResult<'_, ()> {
+        self.rec(format!("pane.unplace {tab}"));
+        done(Ok(()))
+    }
+    fn pane_drop_at_edge(&self, _: &PluginInfo, tab: String, edge: Edge) -> HostResult<'_, ()> {
+        self.rec(format!("pane.dropAtEdge {tab} {edge:?}"));
+        done(Ok(()))
+    }
+    fn pane_zoom(&self, _: &PluginInfo, tab: Option<String>) -> HostResult<'_, ()> {
+        self.rec(format!("pane.zoom {tab:?}"));
+        done(Ok(()))
+    }
+    fn pane_equalize(&self, _: &PluginInfo) -> HostResult<'_, ()> {
+        self.rec("pane.equalize".into());
+        done(Ok(()))
+    }
+    fn pane_undo(&self, _: &PluginInfo) -> HostResult<'_, ()> {
+        self.rec("pane.undo".into());
+        done(Ok(()))
+    }
+    fn pane_pin(&self, _: &PluginInfo, tab: String) -> HostResult<'_, ()> {
+        self.rec(format!("pane.pin {tab}"));
+        done(Ok(()))
+    }
+    fn sidebar_show(&self, _: &PluginInfo, view: String) -> HostResult<'_, ()> {
+        self.rec(format!("sidebar.show {view}"));
+        done(Ok(()))
+    }
+    fn sidebar_toggle(&self, _: &PluginInfo) -> HostResult<'_, ()> {
+        self.rec("sidebar.toggle".into());
+        done(Ok(()))
+    }
+    fn strip_set(&self, _: &PluginInfo, items: Vec<StripEntry>) -> HostResult<'_, ()> {
+        self.rec(format!("strip.set {items:?}"));
+        done(Ok(()))
+    }
+    fn strip_clear(&self, _: &PluginInfo) -> HostResult<'_, ()> {
+        self.rec("strip.clear".into());
+        done(Ok(()))
+    }
+    fn app_actions(&self, _: &PluginInfo) -> HostResult<'_, Vec<AppActionJson>> {
+        done(Ok(self.actions.clone()))
+    }
+    fn app_run(&self, _: &PluginInfo, id: String, args: Option<Value>) -> HostResult<'_, ()> {
+        self.rec(format!("app.run {id} {args:?}"));
+        done(Ok(()))
+    }
+    fn app_settings_get(&self, _: &PluginInfo, key: Option<String>) -> HostResult<'_, Value> {
+        self.rec(format!("settings.app.get {key:?}"));
+        done(Ok(Value::from("dark")))
+    }
+    fn app_settings_set(&self, _: &PluginInfo, key: String, value: Value) -> HostResult<'_, ()> {
+        self.rec(format!("settings.app.set {key} {value}"));
+        done(Ok(()))
+    }
+    fn plugin_settings_get(&self, _: &PluginInfo, target: String, key: Option<String>) -> HostResult<'_, Value> {
+        self.rec(format!("settings.plugin.get {target} {key:?}"));
+        done(Ok(Value::from(3)))
+    }
+    fn plugin_settings_set(&self, _: &PluginInfo, target: String, key: String, value: Option<Value>) -> HostResult<'_, ()> {
+        self.rec(format!("settings.plugin.set {target} {key} {value:?}"));
+        done(Ok(()))
+    }
+    fn app_close_tab(&self, _: &PluginInfo, tab: String, caller: Option<String>) -> HostResult<'_, ()> {
+        self.rec(format!("tab.close {tab} {caller:?}"));
+        done(Ok(()))
+    }
+    fn reader_open_file(&self, _: &PluginInfo, path: String) -> HostResult<'_, String> {
+        self.rec(format!("reader.openFile {path}"));
+        done(Ok("reader1".into()))
+    }
+    fn folder_add(&self, _: &PluginInfo, path: String) -> HostResult<'_, ()> {
+        self.rec(format!("folders.add {path}"));
+        done(Ok(()))
+    }
+    fn folder_remove(&self, _: &PluginInfo, path: String) -> HostResult<'_, ()> {
+        self.rec(format!("folders.remove {path}"));
         done(Ok(()))
     }
 }

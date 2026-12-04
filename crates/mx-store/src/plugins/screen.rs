@@ -2,16 +2,25 @@ use std::collections::HashMap;
 
 use mx_core::layout::PaneNode;
 use mx_core::model::Tab;
+use serde_json::json;
 
+use super::free_screens::FreeScreen;
 use crate::changes::Areas;
 use crate::store::Store;
 
-type Parked = (Option<PaneNode>, Option<String>);
+#[derive(Default)]
+pub(crate) struct Parked {
+    pub(crate) tree: Option<PaneNode>,
+    pub(crate) focus: Option<String>,
+}
 
 #[derive(Default)]
 pub struct Screens {
     pub(crate) current: Option<String>,
     pub(crate) parked: HashMap<Option<String>, Parked>,
+    pub(crate) free: Vec<FreeScreen>,
+    pub(crate) scoped_sessions: Option<String>,
+    pub(crate) last_free: Option<String>,
 }
 
 impl Store {
@@ -33,55 +42,59 @@ impl Store {
         self.plugin_view(tab).map(|v| v.plugin_id.as_str())
     }
 
-    pub fn screen_of(&self, t: &Tab) -> Option<String> {
-        if t.on_sessions {
-            return None;
-        }
-        let id = self.view_plugin_of(&t.id).or(t.owner.as_deref())?;
-        self.has_screen(id).then(|| id.to_owned())
-    }
-
     pub fn home_screen_of(&self, tab: &str) -> Option<String> {
         self.view_plugin_of(tab).filter(|id| self.has_screen(id)).map(str::to_owned)
-    }
-
-    pub(crate) fn screen_of_id(&self, tab: &str) -> Option<String> {
-        self.tab(tab).and_then(|t| self.screen_of(t))
     }
 
     pub(crate) fn tree_of(&self, screen: Option<&str>) -> Option<&PaneNode> {
         if screen == self.screen() {
             return self.panes.as_ref();
         }
-        self.plugin.screens.parked.get(&screen.map(str::to_owned)).and_then(|(t, _)| t.as_ref())
-    }
-
-    pub(crate) fn placed(&self, t: &Tab) -> bool {
-        self.tree_of(self.screen_of(t).as_deref()).is_some_and(|tree| tree.has(&t.id))
+        self.plugin.screens.parked.get(&screen.map(str::to_owned)).and_then(|p| p.tree.as_ref())
     }
 
     pub(crate) fn sessions_focus(&self) -> Option<&str> {
-        if self.screen().is_none() {
+        self.focus_of(None)
+    }
+
+    pub(crate) fn focus_of(&self, screen: Option<&str>) -> Option<&str> {
+        if screen == self.screen() {
             return self.focused.as_deref();
         }
-        self.plugin.screens.parked.get(&None).and_then(|(_, f)| f.as_deref())
+        self.plugin.screens.parked.get(&screen.map(str::to_owned)).and_then(|p| p.focus.as_deref())
     }
 
     pub(crate) fn drop_parked(&mut self, id: &str) {
-        for (tree, focus) in self.plugin.screens.parked.values_mut() {
-            if !tree.as_ref().is_some_and(|t| t.has(id)) {
-                continue;
-            }
-            *tree = tree.take().and_then(|t| t.remove(id));
-            if focus.as_deref() == Some(id) {
-                *focus = None;
-            }
+        let screens: Vec<Option<String>> = self.plugin.screens.parked.keys().cloned().collect();
+        for screen in screens {
+            self.drop_parked_on(&screen, id);
+        }
+    }
+
+    fn drop_parked_on(&mut self, screen: &Option<String>, id: &str) {
+        let Some(p) = self.plugin.screens.parked.get_mut(screen).filter(|p| p.tree.as_ref().is_some_and(|t| t.has(id))) else {
+            return;
+        };
+        p.tree = p.tree.take().and_then(|t| t.remove(id));
+        if p.focus.as_deref() == Some(id) {
+            p.focus = p.tree.as_ref().and_then(|t| t.order().into_iter().next());
+        }
+        self.layout_touched(screen.clone());
+    }
+
+    pub(crate) fn drop_from_screen(&mut self, screen: &Option<String>, id: &str) {
+        if *screen == self.plugin.screens.current {
+            self.drop_from_tree(id);
+        } else {
+            self.drop_parked_on(screen, id);
         }
     }
 
     pub(crate) fn enter_screen_of(&mut self, tab: &str) {
         if self.has_tab(tab) {
-            let screen = self.screen_of_id(tab);
+            self.release_hidden(tab);
+            self.claim_for_free_screen(tab);
+            let screen = self.source_of(tab);
             self.enter(screen);
         }
     }
@@ -91,31 +104,52 @@ impl Store {
             return;
         }
         let live = self.live_sidebar();
-        let current = self.plugin.screens.current.take();
-        let here = (self.panes.take(), self.focused.take());
-        self.plugin.screens.parked.insert(current, here);
-        let (tree, focus) = self.plugin.screens.parked.remove(&screen).unwrap_or_default();
-        self.panes = tree;
-        self.focused = focus;
+        let from = self.plugin.screens.current.take();
+        if from.as_deref().is_none_or(|id| self.is_free(id)) {
+            self.plugin.screens.last_free = from.clone();
+        }
+        let here = Parked { tree: self.panes.take(), focus: self.focused.take() };
+        self.plugin.screens.parked.insert(from.clone(), here);
+        let there = self.plugin.screens.parked.remove(&screen).unwrap_or_default();
+        self.panes = there.tree;
+        self.focused = there.focus;
         self.hole = None;
+        self.zoomed = None;
         self.plugin.screens.current = screen.clone();
-        if screen.is_some() {
-            self.prefs.sidebar_view = screen;
+        if let Some(own) = screen.as_deref().filter(|id| !self.is_free(id)) {
+            self.prefs.sidebar_view = Some(own.to_owned());
         } else if self.shown_plugin().is_some_and(|p| self.has_screen(&p)) {
             self.prefs.sidebar_view = None;
         }
         self.announce_sidebar(live, false);
         self.rebase_tracking();
+        self.tell_layout("screen.changed", json!({"from": from, "to": screen}));
         self.mark(Areas::PANES | Areas::SIDEBAR | Areas::PLUGINS | Areas::PREFS);
     }
 
     pub(crate) fn sync_screen(&mut self) {
-        let want = self.shown_plugin().filter(|p| self.has_screen(p));
-        if want != self.plugin.screens.current {
+        self.drop_orphan_screens();
+        let own = self.shown_plugin().filter(|p| self.has_screen(p));
+        let current = self.plugin.screens.current.clone();
+        let on_own = current.as_deref().is_some_and(|id| !self.is_free(id));
+        let want = match own {
+            Some(p) => Some(p),
+            None if on_own => self.resting_screen(),
+            None => current.clone(),
+        };
+        if want != current {
             self.enter(want);
             self.save();
         }
-        let gone: Vec<String> = self.plugin.screens.parked.keys().flatten().filter(|id| !self.has_screen(id)).cloned().collect();
+        let gone: Vec<String> = self
+            .plugin
+            .screens
+            .parked
+            .keys()
+            .flatten()
+            .filter(|id| !self.has_screen(id) && !self.is_free(id))
+            .cloned()
+            .collect();
         for id in gone {
             self.plugin.screens.parked.remove(&Some(id));
         }
@@ -137,38 +171,46 @@ impl Store {
 
     pub fn open_screen_home(&mut self) {
         if let Some(cmd) = self.screen_home() {
-            self.run_plugin_command(&cmd.full_id(), None);
+            self.run_plugin_command(&cmd.full_id(), None, None);
         }
     }
 
     pub fn release_view(&mut self, tab: &str) {
-        let on_sessions = self.tab(tab).is_none_or(|t| t.on_sessions);
-        if on_sessions || self.home_screen_of(tab).is_none() {
+        if self.home_screen_of(tab).is_none() || self.tab(tab).is_none_or(|t| self.is_on(t, None)) {
             return;
         }
-        self.drop_from_tree(tab);
-        if let Some(t) = self.tab_mut(tab) {
-            t.on_sessions = true;
-        }
+        self.shift(tab, None);
         self.enter(None);
         self.land_beside_focus(tab);
     }
 
     pub fn return_view(&mut self, tab: &str) {
-        let home = self.home_screen_of(tab);
-        let on_sessions = self.tab(tab).is_some_and(|t| t.on_sessions);
-        if !on_sessions || home.is_none() {
+        let Some(home) = self.home_screen_of(tab) else { return };
+        if self.tab(tab).is_none_or(|t| self.is_on(t, Some(&home))) {
             return;
         }
-        self.drop_from_tree(tab);
-        if let Some(t) = self.tab_mut(tab) {
-            t.on_sessions = false;
-        }
-        self.enter(home);
+        self.shift(tab, Some(home.clone()));
+        self.enter(Some(home));
         self.land_beside_focus(tab);
     }
 
+    pub fn view_releasable(&self, tab: &str) -> Option<bool> {
+        let home = self.home_screen_of(tab)?;
+        let t = self.tab(tab)?;
+        match (self.is_on(t, None), self.is_on(t, Some(&home))) {
+            (false, _) => Some(true),
+            (true, false) => Some(false),
+            (true, true) => None,
+        }
+    }
+
     fn land_beside_focus(&mut self, tab: &str) {
+        if self.is_open(tab) {
+            self.focused = Some(tab.to_owned());
+            self.save();
+            self.mark(Areas::PANES | Areas::SIDEBAR);
+            return;
+        }
         let beside = self.focused_tab_id();
         let spot = beside.filter(|_| self.panes.is_some()).map(|b| self.beside(&b));
         self.panes = match (self.panes.take(), spot) {
@@ -182,7 +224,7 @@ impl Store {
 
     pub(crate) fn keeps_place(&self, focused: &str, arriving: &str) -> bool {
         let view = |id: &str| self.tab(id).is_some_and(Tab::is_plugin_view);
-        self.screen().is_some() && view(focused) && !view(arriving)
+        self.screen().is_some_and(|id| !self.is_free(id)) && view(focused) && !view(arriving)
     }
 
     pub(crate) fn live_sidebar(&self) -> Option<String> {

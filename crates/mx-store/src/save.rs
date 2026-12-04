@@ -12,17 +12,7 @@ impl Store {
         if self.restoring || self.gone || self.quitting {
             return;
         }
-        let stale: Vec<String> = self
-            .tabs
-            .iter()
-            .filter(|t| t.pinned && !self.placed(t))
-            .map(|t| t.id.clone())
-            .collect();
-        for id in stale {
-            if let Some(t) = self.tab_mut(&id) {
-                t.pinned = false;
-            }
-        }
+        self.unpin_stale();
         let at = self.now() + SAVE_DEBOUNCE;
         self.timers.set(TimerKey::Save, at);
     }
@@ -93,6 +83,9 @@ impl Store {
             focus_follows_mouse: p.focus_follows_mouse,
             shortcuts: p.shortcuts.clone(),
             plugins: p.plugins.clone(),
+            screens: self.saved_screens(&index_of),
+            current_screen: self.saved_current_screen(),
+            scoped_sessions: self.plugin.screens.scoped_sessions.clone(),
             layout: Some(Layout {
                 tree: layout::to_json(self.tree_of(None), &index_of),
                 focused: self.sessions_focus().map_or(-1, index_of),

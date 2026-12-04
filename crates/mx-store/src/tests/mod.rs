@@ -1,4 +1,5 @@
 mod active_tray;
+mod app_control;
 mod config;
 mod features;
 mod flows;
@@ -15,7 +16,10 @@ mod pane_undo;
 mod pin;
 mod plugin_footer;
 mod plugin_live;
+mod plugin_layout;
 mod plugin_screen;
+mod free_screens;
+mod replicate;
 #[cfg(unix)]
 mod plugin_tools;
 mod plugins;
@@ -25,6 +29,8 @@ mod reorder;
 mod rested;
 mod search;
 mod stale_tabs;
+#[cfg(unix)]
+mod strip;
 mod session_api;
 mod suggestions;
 mod timing;
@@ -34,7 +40,7 @@ mod plugin_modal;
 use std::sync::Arc;
 
 use chrono::{Local, TimeDelta, TimeZone};
-use mx_core::model::{Folder, Tab, TabKind};
+use mx_core::model::{Folder, Membership, Tab, TabKind};
 use mx_core::text::Time;
 use mx_sys::FakeRunner;
 use serde_json::{Map, Value, json};
@@ -157,6 +163,14 @@ impl Rig {
 
     pub fn tm(&mut self, id: &str) -> &mut Tab {
         self.s.tab_mut(id).unwrap()
+    }
+
+    pub fn pin(&mut self, id: &str) {
+        self.tm(id).memberships = vec![Membership { screen: None, pinned: true }];
+    }
+
+    pub fn pinned(&self, id: &str) -> bool {
+        self.t(id).memberships.iter().any(|m| m.pinned)
     }
 
     pub fn ids(&self) -> Vec<String> {

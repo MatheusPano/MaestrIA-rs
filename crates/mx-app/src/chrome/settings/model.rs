@@ -61,6 +61,7 @@ pub struct ShortcutRow {
     pub label: String,
     pub hint: Option<String>,
     pub group: String,
+    pub group_title: String,
     pub chords: Vec<(String, String)>,
     pub changed: bool,
 }
@@ -195,6 +196,7 @@ pub struct SettingsData {
     pub status_bar_top: bool,
     pub active_tray: bool,
     pub shortcuts: Vec<ShortcutRow>,
+    pub plugin_shortcuts: Vec<ShortcutRow>,
     pub fixed: Vec<(String, String)>,
     pub launchers: Vec<LauncherRow>,
     pub plugins: Vec<PluginRow>,

@@ -29,6 +29,10 @@ impl Store {
         if !self.is_open(id) {
             return;
         }
+        if self.shared_here(id) {
+            self.leave_here(id);
+            return;
+        }
         self.tracked(|s| {
             s.drop_from_tree(id);
             s.left_screen(id);
@@ -57,7 +61,7 @@ impl Store {
             });
         }
         let tab = self.tabs.remove(at);
-        self.drop_from_tree(id);
+        self.drop_everywhere(id);
         self.closing_view(id);
         self.timers.cancel(&TimerKey::Settle(id.to_owned()));
         if self.panes.is_none()
@@ -65,7 +69,7 @@ impl Store {
                 .tabs
                 .iter()
                 .rev()
-                .find(|t| !t.embedded && self.screen_of(t).as_deref() == self.screen())
+                .find(|t| !t.embedded && self.here(t))
                 .map(|t| t.id.clone())
         {
             self.place(&last);
@@ -75,9 +79,17 @@ impl Store {
         Some(tab)
     }
 
+    pub fn close_pane(&mut self, id: &str) {
+        if self.shared_here(id) {
+            self.leave_here(id);
+        } else {
+            self.close_tab(id);
+        }
+    }
+
     pub fn close_focused(&mut self) {
         if let Some(id) = self.focused_tab_id() {
-            self.close_tab(&id);
+            self.close_pane(&id);
         }
     }
 
@@ -156,7 +168,11 @@ impl Store {
         if !self.is_open(id) {
             return;
         }
-        self.edit_tab(id, |t| t.pinned = !t.pinned);
+        let screen = self.screen().map(str::to_owned);
+        let pinned = self.is_pinned(id);
+        self.set_pin(id, screen.as_deref(), !pinned);
+        self.save();
+        self.mark_tab(id);
         self.mark(Areas::PANES);
     }
 
@@ -176,7 +192,8 @@ impl Store {
         if !self.has_tab(id) {
             return;
         }
-        if self.screen_of_id(id).as_deref() != self.screen() {
+        self.release_hidden(id);
+        if !self.here_id(id) {
             self.select(id);
             return;
         }
@@ -188,9 +205,9 @@ impl Store {
                     self.panes = self.panes.take().map(|p| p.insert(id, target, side));
                 }
                 _ => {
-                    let pin = self.is_pinned(target);
-                    if pin && let Some(t) = self.tab_mut(id) {
-                        t.pinned = true;
+                    if self.is_pinned(target) {
+                        let screen = self.screen().map(str::to_owned);
+                        self.set_pin(id, screen.as_deref(), true);
                     }
                     if let Some(p) = self.panes.as_mut() {
                         p.swap(target, id);
@@ -212,7 +229,8 @@ impl Store {
         if !self.has_tab(id) || side == DropSide::Center {
             return;
         }
-        if self.screen_of_id(id).as_deref() != self.screen() {
+        self.release_hidden(id);
+        if !self.here_id(id) {
             self.select(id);
             return;
         }
@@ -257,7 +275,7 @@ impl Store {
         let ring: Vec<String> = self
             .tabs
             .iter()
-            .filter(|t| !t.embedded && self.screen_of(t).as_deref() == self.screen())
+            .filter(|t| !t.embedded && self.here(t))
             .map(|t| t.id.clone())
             .collect();
         if ring.is_empty() {

@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use common::{
-    BOARD, DEAF, ECHO_ENV, MORRE, Recorder, SH_PLUGIN, SILENT, TAKER, TOOL_ECHO, obj, plugins_in, until, write_plugin,
+    ARGS_ECHO, BOARD, DEAF, ECHO_ENV, MORRE, Recorder, SH_PLUGIN, SILENT, TAKER, TOOL_ECHO, obj, plugins_in, until, write_plugin,
 };
 use mx_plugins::process::{ConnHandlers, Connection};
 use mx_plugins::{Permission, PluginState, Plugins, RpcError};
@@ -53,6 +53,30 @@ async fn invoking_a_command_starts_the_process_routes_its_reverse_request_and_lo
     assert_eq!(state(&plugins, "sh"), PluginState::Running);
     assert!(until(|| plugins.log_of("sh").iter().any(|l| l.contains("stdout: isto não é json"))).await);
     assert!(plugins.log_of("sh").iter().any(|l| l.contains("comando oi")));
+    plugins.stop_all().await;
+}
+
+#[tokio::test]
+async fn keybinding_args_reach_command_invoke() {
+    let tmp = tempfile::tempdir().unwrap();
+    write_plugin(
+        &tmp.path().join("plugins"),
+        "desk",
+        json!({"id": "desk", "version": "1", "main": ["./args.sh"],
+            "contributes": {
+                "commands": [{"id": "goto", "title": "ir"}],
+                "keybindings": [{"command": "goto", "key": "ctrl+alt+3", "args": {"n": 3}}]
+            }}),
+        &[("args.sh", ARGS_ECHO)],
+    );
+    let plugins = plugins_in(tmp.path());
+    plugins.scan();
+    plugins.set_calls(Recorder::new(Value::Null));
+    let binding = plugins.keybindings().into_iter().next().unwrap();
+    let cmd = plugins.command_by_id(&binding.full_command()).unwrap();
+    let out = plugins.invoke_with(&cmd, obj(json!({})), binding.args.clone()).await.unwrap();
+    assert_eq!(out, json!({"n": 3}));
+    assert_eq!(plugins.invoke(&cmd, obj(json!({}))).await.unwrap(), Value::Null);
     plugins.stop_all().await;
 }
 
@@ -378,4 +402,32 @@ async fn close_escalates_to_sigkill_when_the_process_ignores_shutdown_and_sigter
     assert_eq!(conn.exit_code(), Some(-9));
     let e = conn.request("x", None, Duration::from_secs(1)).await.unwrap_err();
     assert_eq!(e, RpcError::unavailable("o plugin não está rodando"));
+}
+
+#[tokio::test]
+async fn a_layout_event_reaches_only_running_plugins_with_layout() {
+    let tmp = tempfile::tempdir().unwrap();
+    for (id, perms) in [("com", json!(["layout"])), ("sem", json!([]))] {
+        write_plugin(
+            &tmp.path().join("plugins"),
+            id,
+            json!({"id": id, "version": "1", "main": ["./plugin.sh"], "permissions": perms,
+                "activationEvents": ["onCommand:oi"],
+                "contributes": {"commands": [{"id": "oi", "title": "dizer oi"}]}}),
+            &[("plugin.sh", SH_PLUGIN)],
+        );
+    }
+    let plugins = plugins_in(tmp.path());
+    plugins.scan();
+    plugins.set_calls(Recorder::new(Value::Null));
+    for id in ["com", "sem"] {
+        let cmd = plugins.command_by_id(&format!("{id}/oi")).unwrap();
+        plugins.invoke(&cmd, obj(json!({}))).await.unwrap();
+    }
+    let bus: &dyn mx_core::ports::PluginBus = &plugins;
+    bus.emit("screen.changed", json!({"from": null, "to": "com/2"}), &[], Some("layout"));
+    assert!(until(|| plugins.log_of("com").iter().any(|l| l.ends_with("evento"))).await);
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert!(!plugins.log_of("sem").iter().any(|l| l.ends_with("evento")));
+    plugins.stop_all().await;
 }

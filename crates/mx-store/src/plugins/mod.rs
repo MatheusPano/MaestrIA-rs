@@ -1,8 +1,15 @@
+mod app_control;
+mod app_settings;
 mod commands;
+mod free_screens;
 mod host;
+mod layout_api;
+mod layout_events;
+mod memberships;
 mod screen;
 mod session_api;
 mod sessions;
+mod strip;
 mod tools;
 mod views;
 
@@ -20,7 +27,10 @@ use mx_plugins::{HostDispatcher, PluginCommand, PluginInfo, PluginListener, Plug
 use serde_json::Value;
 use tokio::sync::oneshot;
 
+pub use app_control::{AppActionInfo, AppActions};
+pub use free_screens::ScreenInfo;
 pub use host::PluginHost;
+pub use strip::{StripBadge, StripItem};
 
 use crate::changes::Areas;
 use crate::msg::{StoreMsg, StoreSender};
@@ -71,6 +81,10 @@ pub struct PluginUi {
     pub(crate) next_reply: u64,
     pub(crate) screens: screen::Screens,
     pub(crate) extras: session_api::SessionExtras,
+    pub(crate) strip: Option<(String, Vec<StripItem>)>,
+    pub(crate) layout_dirty: Vec<Option<String>>,
+    pub(crate) announced_focus: Option<String>,
+    pub(crate) app_actions: Option<Arc<dyn AppActions>>,
 }
 
 struct Listener(StoreSender);

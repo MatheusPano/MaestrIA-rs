@@ -67,7 +67,7 @@ impl Store {
     }
 
     pub fn is_pinned(&self, id: &str) -> bool {
-        self.tab(id).is_some_and(|t| t.pinned) && self.is_open(id)
+        self.tab(id).is_some_and(|t| t.pinned_on(self.screen())) && self.is_open(id)
     }
 
     pub fn focused_tab_id(&self) -> Option<String> {
@@ -170,7 +170,7 @@ impl Store {
             .unwrap_or_else(|| (target.to_owned(), DropSide::Right))
     }
 
-    fn split_largest(&self, tree: PaneNode, id: &str) -> PaneNode {
+    pub(crate) fn split_largest(&self, tree: PaneNode, id: &str) -> PaneNode {
         let largest = self.pane_area.and_then(|(w, h)| layout::largest(&tree, w, h, PANE_GAP));
         match largest {
             Some(r) => tree.insert(id, &r.id, trailing(r.longer_axis())),
@@ -256,8 +256,12 @@ impl Store {
         self.drop_from_tree_toward(id, None);
     }
 
-    pub(crate) fn drop_from_tree_toward(&mut self, id: &str, heir: Option<&str>) {
+    pub(crate) fn drop_everywhere(&mut self, id: &str) {
         self.drop_parked(id);
+        self.drop_from_tree(id);
+    }
+
+    pub(crate) fn drop_from_tree_toward(&mut self, id: &str, heir: Option<&str>) {
         let loose = self.is_open(id) && !self.is_pinned(id);
         let tree = if loose { self.panes.clone() } else { None };
         let before = self.order();

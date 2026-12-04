@@ -46,7 +46,7 @@ impl ViewHeader {
         let v = store.plugin_view(id)?;
         let info = store.plugins().and_then(|r| r.get(&v.plugin_id));
         let manifest = info.as_ref().and_then(|p| p.manifest.clone());
-        let screen = store.home_screen_of(id).map(|_| !t.on_sessions);
+        let screen = store.view_releasable(id);
         Some(ViewHeader {
             id: id.to_owned(),
             title: store.title(t),
@@ -57,7 +57,7 @@ impl ViewHeader {
             hotkey: t.hotkey.as_deref().map(mx_store::hotkey_label),
             settings: manifest.is_some_and(|m| !m.settings.is_empty()),
             screen,
-            pinned: (t.pinned || store.pane_count() > 1).then_some(t.pinned),
+            pinned: (store.is_pinned(id) || store.pane_count() > 1).then_some(store.is_pinned(id)),
             dim: show_focus && !focused,
             grab: store.pane_count() >= 2 && store.zoomed().is_none(),
             lifted: false,
@@ -119,7 +119,7 @@ impl ViewHeader {
             buttons.push(self.store_button(mx, host, "pin", icon(glyph, 16., color).into_any_element(), tooltip, |s, id| s.toggle_pin(id)));
         }
         buttons.push(self.store_button(mx, host, "close", icon(Icon::CloseRounded, 16., faint).into_any_element(), "Fechar esta janela", |s, id| {
-            s.close_tab(id);
+            s.close_pane(id);
         }));
         let lead = plugin_glyph(self.icon.as_deref(), self.dir.as_deref(), 17., mx.fg_dim);
         let fade = if self.dim { 0.55 } else { 1. };

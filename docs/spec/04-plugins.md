@@ -48,13 +48,19 @@ Top-level fields:
 | `description` | string | no | default `""` |
 | `author` | string \| `{ "name": string }` | no | anything else → `""` |
 | `maestria` | number | no | `toInt()`; default 1; `> 1` → `o plugin pede a versão <n> da API e esta MaestrIA só conhece até a 1` |
-| `main` | string \| string[] | no | string (non-blank, trimmed) → `[s]`; non-empty list of strings → as is; anything else (incl. `[]`, `""`, list with non-strings) → `"main" é uma lista: ["node", "main.js"]` |
+| `main` | string \| string[] \| object | no | string (non-blank, trimmed) → `[s]`; non-empty list of strings → as is; object → per-platform command (below); anything else (incl. `[]`, `""`, list with non-strings) → `"main" é uma lista: ["node", "main.js"]` |
 | `icon` | string | no | icon name (§3.6) or `.svg` path relative to plugin dir; non-string ignored |
 | `activationEvents` | string[] | no | non-strings silently dropped; stored as a set |
-| `permissions` | string[] | no | each must be a known id else `permissão desconhecida: "<p>" — as que existem são hooks, terminal.write, sessions.create, notifications` (a non-string prints via Dart toString) |
+| `permissions` | string[] | no | each must be a known id else `permissão desconhecida: "<p>" — as que existem são hooks, terminal.write, sessions.create, sessions.close, notifications, layout, terminal.read, app.control` (a non-string prints via Dart toString) |
 | `contributes` | object | no | see below; non-map → treated as `{}` |
 
-`contributes` keys: `commands`, `themes`, `settings`, `sidebar`, `screen`, `suggestions`, `tools`.
+`main` as an object maps a platform key to a command list: the key is `<os>-<arch>` with os `linux`/`darwin`/`windows` and arch `x64`/`arm64` (`linux-x64`, `darwin-arm64`, …), falling back to `"default"`. The chosen value follows the list rule above (anything else → the same `"main" é uma lista` error); no key and no `default` → `o plugin não tem binário para este sistema`.
+
+```json
+"main": { "linux-x64": ["bin/desk-linux"], "darwin-arm64": ["bin/desk-mac"], "default": ["node", "main.js"] }
+```
+
+`contributes` keys: `commands`, `themes`, `settings`, `sidebar`, `screen`, `suggestions`, `tools`, `keybindings`.
 Any other key → warning `"contributes.<k>" não existe nesta versão — ignorado` (not fatal).
 
 #### `contributes.commands[]`
@@ -70,7 +76,7 @@ Any other key → warning `"contributes.<k>" não existe nesta versão — ignor
 | `run`+`send` | `o comando "<id>" tem "run" e "send" — escolha um` |
 | `in` | only with `run`: `null`/`"terminal"` → terminal, `"background"` → background, else `o comando "<id>" tem "in": "<v>" — vale "terminal" ou "background"` |
 | neither run/send | target = plugin process; requires `main` else `o comando "<id>" não tem "run" nem "send", e o plugin não tem "main" pra atendê-lo` |
-| `key` | string chord (§4.6). Unparseable → warning `o comando "<id>" pede a tecla "<k>", que não dá pra ler — ficou sem`; rejected → warning `o comando "<id>" pede <label>: <why> — ficou sem`. Command kept without key. |
+| `key` | string chord (§4.6; also accepts `super`, see `contributes.keybindings`). Unparseable → warning `o comando "<id>" pede a tecla "<k>", que não dá pra ler — ficou sem`; rejected → warning `o comando "<id>" pede <label>: <why> — ficou sem`. Command kept without key. |
 | `icon` | string, optional |
 | `sidebar` | `true` → footer button (only literal `true`) |
 
@@ -109,6 +115,22 @@ other → `"contributes.screen" é true ou um objeto com "home": {"home": "quadr
 `main` → `"contributes.screen" precisa de "main" pra abrir as janelas`.
 **NOTE**: an object without `home` (e.g. `{}`) hits the error branch.
 
+#### `contributes.keybindings[]`
+Extra shortcuts for commands, each optionally carrying `args` that reach the command.
+
+| field | rule |
+|---|---|
+| (list) | must be a list, else `"contributes.keybindings" é uma lista de atalhos`; `null`/absent → none |
+| (item) | object with string `command` and `key`, else `cada atalho é {"command": "…", "key": "ctrl+alt+1"}` |
+| `command` | a command declared in `contributes.commands`, else `o atalho "<key>" aponta pro comando "<cmd>", que o manifesto não declara` |
+| `key` | chord (§4.6). Unreadable or rejected → the same warnings as `commands[].key` (`… — ficou sem`); the binding stays in the list without a key |
+| `args` | any JSON; sent as `args` in `command.invoke` (§2.3) when the key fires or when `app.run` runs the command; absent → the field is omitted |
+| `title` | optional string, label of the row in Settings → Atalhos |
+
+Binding ids are `<pluginId>:<commandId>#<n>`. `#0` is the command's own `key` (counted whenever the command declares a `key` string, even if rejected); the entries of `contributes.keybindings` for that command follow, numbered by their position in the manifest among that command's entries. A rejected key keeps its number, so ids never shift. The user can rebind, clear or reset each id in Settings → Atalhos (section `Plugin <nome>`); the override is stored in `prefs.shortcuts` under the binding id (`""` = cleared). Rebinding onto an app action's key is refused; onto another plugin binding's key takes it. A binding whose key clashes with an app action warns `a tecla <label> já é de "<ação>"` and does not fire.
+
+Chords accept a `super` modifier: on Linux it is the real Super key while `meta` stays Ctrl+Shift; on macOS `super` is Cmd, same as `meta`. A shifted digit symbol reported by the keyboard (`!@#$%^&*()`) also hits the `shift+<digit>` chord (ABNT2 Shift+6 is a dead key and cannot fire).
+
 #### `contributes.suggestions`
 `{ "label": non-blank string }` (trimmed) else `"contributes.suggestions" é um objeto com "label": {"label": "criar a task no …"}`;
 without `main` → `"contributes.suggestions" precisa de "main": quem recebe a sugestão é o processo`.
@@ -123,13 +145,14 @@ MCP tools the plugin offers to the Claude sessions through the per-tab `maestria
 | `main` | a non-empty list needs `main`, else `"contributes.tools" precisa de "main": quem responde a ferramenta é o processo` |
 | `name` | matches `^[a-z][a-z0-9_]{0,47}$` else `nome de ferramenta inválido: "<name>" — minúsculas, dígitos e sublinhado, começando por letra, até 48 caracteres`; `suggest_task`/`dismiss_task` → `"<name>" é uma ferramenta da MaestrIA — escolha outro nome`; must start with `<last "."-segment of the plugin id>_` (`maestria.design` → `design_`) else `a ferramenta "<name>" tem que começar com "design_"`; duplicate → `ferramenta repetida: "<name>"` |
 | `description` | string, trimmed, default `""` |
+| `ask` | optional bool (default `false`); `true` takes the tool out of the auto-allowed list of the Claude session (`permissions.allow`), so Claude Code asks the user before every call |
 | `inputSchema` | object with `"type": "object"` (kept verbatim), else `a ferramenta "<name>" precisa de "inputSchema" com "type": "object"` |
 
 Checks run per item in that order (name, reserved, prefix, duplicate, schema). A plugin id with a `-`
 in its last segment cannot declare tools (the prefix can never match the name pattern).
 
 Parse order matters only for which error wins: id → maestria → main → permissions →
-activation → commands → themes → settings → sidebar → screen → suggestions → tools → unknown keys → version.
+activation → commands → themes → settings → sidebar → screen → suggestions → tools → keybindings → unknown keys → version.
 **NOTE**: `version` is checked last (inside the constructor call), so a manifest missing both
 `version` and having a bad command reports the command error.
 
@@ -277,10 +300,14 @@ Not a sandbox; gates what the host does on request.
 |---|---|
 | `hooks` | receiving `event{type:"hook"}`; `chats.list`; `activity` field in session JSON |
 | `terminal.write` | `terminal.sendText` |
-| `sessions.create` | `session.openClaude`, `session.openShell` |
+| `sessions.create` | `session.openClaude`, `session.openShell`, `session.rename`, `session.tint`, `session.wake`; `app.run` of an app action that opens a session (`claude`, `shell`, `task`, `shell-right`, `shell-below`) |
+| `sessions.close` | `session.close` on a Claude session the plugin did not open (a tab it opened with `owned` needs no permission); `session.hibernate`; `tab.close` (§2.4.2) of a Claude tab or of a terminal the plugin does not own |
 | `notifications` | `window.notify` |
+| `layout` | every method of §2.4.1; receiving `screen.changed`, `tab.screenChanged`, `tab.screensChanged`, `layout.changed`, `focus.changed` |
+| `terminal.read` | `terminal.read` |
+| `app.control` | every method of §2.4.2 |
 
-Missing → error `-32001` with message `o manifesto não declara a permissão "<id>"`.
+Missing → error `-32001` with message `o manifesto não declara a permissão "<id>"`, checked before the params. `session.close` of a Claude session without `sessions.close` → `-32001` `fechar uma sessão do claude pede a permissão "sessions.close"`.
 
 ---
 
@@ -324,7 +351,7 @@ Before `onCall` is wired: `a janela ainda não está pronta` (-32002).
 | message | kind | timeout | params |
 |---|---|---|---|
 | `initialize` | request | 10 s | see below |
-| `command.invoke` | request | 30 s | `{ command: "<commandId>", context: { cwd, folder, sessionId, title, pluginDir, tabId? } }` |
+| `command.invoke` | request | 30 s | `{ command: "<commandId>", context: { cwd, folder, sessionId, title, pluginDir, tabId? }, args? }` (`args` only when a keybinding with `args` fired or `app.run` passed them) |
 | `suggestion.start` | request | 30 s | `{ suggestion: { id, title, tldr, prompt }, choice: "worktree"\|"local"\|"here", origin: { tabId, cwd, root, folder, isRepo, branch } }` (`origin.folder` = folder *name*, `root` = folder root path) |
 | `tool.call` | request | 120 s | `{ tool: "<name>", args: { ... }, tabId: "<tab of the calling session>", cwd: "<tab cwd>"\|null }` (Rust port only) |
 | `event` | notification | — | `{ type, ... }` (§2.5) |
@@ -339,6 +366,7 @@ Before `onCall` is wired: `a janela ainda não está pronta` (-32002).
   "sprites": 1, "zoom": 1, "textInput": 1, "openInBackground": 1, "markdown": 1, "pasteImage": 1, "keys": 1,
   "arrows": 1, "wake": 1, "hibernate": 1, "portrait": 1, "closeSessions": 1, "modalFrom": 1, "selectable": 1,
   "rename": 1, "picture": 1, "zoomFocus": 1, "zoomPan": 1, "keyListener": 1, "tint": 1,
+  "screens": 1, "layout": 1, "terminalRead": 1, "appControl": 1, "keybindings": 1, "strip": 1, "replicate": 1,
   "pluginId": "<id>", "pluginDir": "<dir>", "dataDir": "~/.maestria/plugin-data/<id> (absolute)",
   "permissions": ["hooks", ...], "settings": { ... resolved ... }
 }
@@ -349,6 +377,7 @@ Capability flags come from `CAPABILITIES` (`mx-plugins/src/registry/lifecycle.rs
 `zoomPan: 1` (Rust port only) means `maestria.ZoomView` accepts `panButtons` (§3.4 C.3).
 `keyListener: 1` (Rust port only) means the `maestria.KeyListener` widget (§3.4 C.3) is available.
 `tint: 1` (Rust port only) means `session.tint` exists and the session JSON carries `tint` (§2.5).
+`screens: 1` means `screen.*`, `tab.moveToScreen` and the `screen` field of the session JSON (§2.4.1, §2.5); `layout: 1` the `layout.*`/`pane.*`/`sidebar.show|toggle` methods and the layout events; `terminalRead: 1` means `terminal.read`; `appControl: 1` the `app.control` methods (§2.4.2); `keybindings: 1` means `contributes.keybindings`, `command.invoke.args` and the `super` modifier; `strip: 1` means `sidebar.strip.set|clear`; `replicate: 1` means a tab can be on several screens: `tab.addToScreen`, `tab.removeFromScreen`, the `screens` field of the session JSON and the `tab.screensChanged` event. A plugin should feature-detect on these flags: an older Maestria omits them.
 The result is ignored (any value). Errors → crash `o initialize falhou: <message>`.
 Timeout message: `"initialize" ficou sem resposta por 10s` (generic: `"<method>" ficou sem resposta por <n>s`, code -32002).
 
@@ -426,8 +455,58 @@ Params validated by `_text(key)` are required strings (`"<key>" é obrigatório`
 `rfw.library` and `rfw.root` optional strings (non-strings → **NOTE** Dart cast error → -32603).
 `blocks` = list filtered to object items (non-list → `[]`).
 
-**NOTE (docs vs code)**: the docs table omits `session.close` permission nuance, documents
-`window.input`/`window.form` capability flags; code is authoritative above.
+### 2.4.1 Screens, layout and sidebar methods (perm `layout`)
+
+All need `layout` (checked before the params). A **screen id** is `null` = sessions, `"<pluginId>"` = the plugin's own screen (`contributes.screen`), `"<pluginId>/<name>"` = a free screen. Unknown screen → -32602 `tela não encontrada: <id>`; unknown tab → `no_tab`. A tab is on one or more screens (`screens`, §2.5; the first is its primary, `screen`) and sits at most once in each screen's tree; only the current screen is drawn, so a terminal never shows twice at once. A new tab lands on the current screen only. Selecting a tab (sidebar, search, `session.focus`, `pane.place`) stays on the current screen when the tab is on it, otherwise enters its primary screen. Closing a pane (the Close action, the pane header's close button or menu) of a tab on several screens only takes it off the current screen and the process keeps running; on a single screen it closes as before. Closing from the sidebar, `tab.close` or `session.close` ends the tab on every screen. Pins and zoom belong to one screen's tree; `pane.undo` of a pane close that took a tab off the current screen puts it back on that screen; a tab that left by a move is not brought back. A plugin's own screen on a tab survives the plugin being disabled.
+
+| method | params | result | notes / errors |
+|---|---|---|---|
+| `screen.create` | `name`*, `title?`, `scoped?` | `{id}` (`"<pluginId>/<name>"`) | name matches `^[A-Za-z0-9._-]{1,32}$`; creating again updates `title` and `scoped`, each only when given. New tabs opened while a free screen is current land on it. Free screens persist in `config.json` (`screens`, `currentScreen`). While the plugin is installed but inactive (disabled, manifest error, no `main` for this system) its free screens are hidden: the app leaves them, a tab loses those memberships while hidden (a tab on no other screen counts as sessions), keeps them and gets them back with the plugin; a tab with no other screen opened or laid out on sessions in the meantime stays there and drops the hidden ones. Uninstalling the plugin drops its free screens (tabs go to sessions, nothing closes) |
+| `screen.delete` | `id`* | `null` | only the plugin's own free screens; its tabs lose that screen, and those on no other screen return to sessions; if current, the app enters sessions first |
+| `screen.configure` | `id` (string or `null`)*, `scoped?` | `null` | `null` = sessions; only sessions or the plugin's own free screens. `scoped: true` makes the sessions sidebar show only the tabs of the current screen. Sessions scoping belongs to the plugin that set it while that plugin is active: another plugin's `scoped: true` → -32602 `a tela de sessões já é do plugin <id>`, its `scoped: false` changes nothing |
+| `screen.list` | — | `[{id, title, owner, current, scoped, tabs:[tabId], focused}]` | sessions first (`id: null`, title `Sessões`), then plugin own screens of active plugins, then free screens; `tabs` in tree order first, a tab on several screens is listed on each; `focused` = tab id or `null` |
+| `screen.enter` | `id` (string or `null`)* | `null` | an own screen with an empty tree opens its home command |
+| `tab.moveToScreen` | `tabId`*, `screen` (string or `null`)*, `follow?` | `null` | target must be sessions or a live free screen; the tab leaves the current screen (its primary when it is not on the current one) and is placed on the target, its other screens untouched; `follow: true` also switches to it. Emits `tab.screenChanged` and `tab.screensChanged` |
+| `tab.addToScreen` | `tabId`*, `screen` (string or `null`)* | `null` | target must be sessions or a live free screen; the tab joins it and is placed on it like `tab.moveToScreen` places, keeping its other screens. Idempotent. Emits `tab.screensChanged` |
+| `tab.removeFromScreen` | `tabId`*, `screen` (string or `null`)* | `null` | takes the tab off that screen (and its tree), keeping the others; a screen the tab is not on changes nothing. The last screen → -32602 `é a única tela da aba; para fechar use tab.close`. Emits `tab.screensChanged` |
+| `layout.get` | `screen?` | `{tree, focused, zoomed}` | `screen` absent = current, `null` = sessions. `tree`: `null` or a node; a leaf is a **tab id string**, a split is `{axis: "row"\|"column", weights: [number], children: [node]}`. `zoomed` only for the current screen |
+| `layout.set` | `tree`*, `screen?` | `null` | `tree` same shape (`null` empties). `weights` optional (default equal), normalised to sum 1; one-child splits collapse. Errors -32602: bad shape `"tree" é um id de aba ou { axis: row\|column, weights?, children }`; duplicate tab; tab not on that screen (`a aba "<id>" não é dessa tela; mova-a antes com tab.moveToScreen`) — checked before anything changes |
+| `pane.focus` | `tabId`* | `null` | |
+| `pane.focusToward` | `dir`* (`left\|right\|up\|down`) | `null` | |
+| `pane.swapToward` | `dir`* | `null` | |
+| `pane.place` | `tabId`*, `how`* (`replace\|beside\|below\|auto`), `target?` | `null` | `target` (a tab) is focused first |
+| `pane.unplace` | `tabId`* | `null` | removes it from the tree, the tab stays open |
+| `pane.dropAtEdge` | `tabId`*, `edge`* (`left\|right\|top\|bottom`) | `null` | |
+| `pane.zoom` | `tabId?` | `null` | toggle; no `tabId` = focused pane |
+| `pane.equalize` / `pane.undo` | — | `null` | |
+| `pane.pin` | `tabId`* | `null` | toggle, on the current screen only |
+| `sidebar.show` | `view`* | `null` | idempotent: acts only when the sidebar is hidden or on another view |
+| `sidebar.toggle` | — | `null` | |
+| `sidebar.strip.set` | `items`* `[{id, label, active?, badge?, tooltip?}]` | `null` | a row of pills between the sidebar header and the list; `badge` is `waiting` or `working`; error `a faixa da lateral já é do plugin <id>` while another active plugin holds it |
+| `sidebar.strip.clear` | — | `null` | only the owner's call clears; the strip also goes away with the plugin |
+
+A click on a strip item reaches the owner as `view.action {viewId: "strip", action: <item id>}`. Out-of-range enum values → -32602 (`"dir" é left, right, up ou down`, `"edge" é left, right, top ou bottom`, `"how" é replace, beside, below ou auto`, `"badge" é waiting ou working`).
+
+### 2.4.2 Terminal read and app control
+
+| method | params | result | notes / errors |
+|---|---|---|---|
+| `terminal.read` | `tabId?`, `scrollback?` | `{text, cursor:{row, col}, rows, cols}` | perm `terminal.read`. No `tabId` = focused/target tab as `terminal.sendText`; passive tab → -32602 `a aba não é um terminal`. `scrollback` = extra lines above the screen, clamped to 0–10000 (default 0); trailing whitespace trimmed per line; alt-screen apps have no scrollback |
+
+The methods below need `app.control` (checked before the params):
+
+| method | params | result | notes / errors |
+|---|---|---|---|
+| `app.actions` | — | `[{id, label, key, ui, destructive, source}]` | app actions (`source: "app"`, ids as in `prefs.shortcuts`, `key` = the user's current chord label or `null`) followed by the commands of active plugins (`id: "<pluginId>/<commandId>"`, `source` = plugin id, `key` = the current chord of the command's first keybinding without `args`, user rebinding applied, or `null`) |
+| `app.run` | `id`*, `args?` | `null` | plugin command (id with `/`; `args` reach `command.invoke`) or app action. Unknown → -32602 `não há ação "<id>"` / `não há comando "<id>"`; `ui` actions (settings, task, rename, find, search, markdown) → -32602 `"<id>" abre uma janela do app — plugin não roda essa ação`; `destructive` (close, close-settled, restart, restart-all) → -32001 `"<id>" fecha ou reinicia sessões — plugin não roda essa ação`; an action that opens a session (claude, shell, shell-right, shell-below) without `sessions.create` → -32001 `o manifesto não declara a permissão "sessions.create"`; an action that ends up asking for a window → -32602 like the `ui` ones |
+| `settings.app.get` | `key?` | the value, or a map of all when absent | closed list: `theme`, `font`, `fontSize`, `lineHeight`, `cursorShape`, `paneOpen`, `equalizeShape`, `focusFollowsMouse`, `statusBarTop`, `activeTray`, `hibernateMinutes`, `endSessionsOnQuit`, `autoUpdate`, `sidebarHidden`, `sidebarWidth`, `doNotDisturb`, `suggestionsToPlugin`. Unknown → -32602 `não há a configuração "<k>" — as que dá pra ler e mudar: …`; `key` neither text nor `null` → -32602 `"key" é um texto` |
+| `settings.app.set` | `key`*, `value`* | `null` | same keys; wrong shape → `"<k>" é true ou false` / `é um número` / `"paneOpen" é replace, beside, below, auto ou mouse`; `theme` must be built-in or from a plugin |
+| `settings.plugin.get` | `plugin`*, `key?` | resolved value, or map of all | key must be declared in that plugin's manifest (`o plugin "<p>" não tem a configuração "<k>"`; unknown plugin `não há plugin "<p>"`); `key` neither text nor `null` → -32602 `"key" é um texto` |
+| `settings.plugin.set` | `plugin`*, `key`*, `value?` | `null` | persists and sends `settings.changed`; `null`/absent clears. The value is not type-checked against the declaration (reads resolve it) |
+| `tab.close` | `tabId`*, `callerTabId?` | `null` | closes any tab; if `tabId` is the same tab as `callerTabId` → -32602 `não dá pra fechar a própria aba` (aliases resolved on both). A Claude tab or a terminal the plugin does not own also needs `sessions.close`: -32001 `fechar uma sessão do claude pede a permissão "sessions.close"` / `fechar um terminal que não é do plugin pede a permissão "sessions.close"`; readers, setup and plugin windows, and the plugin's own tabs, need only `app.control` |
+| `reader.openFile` | `path`* | `{tabId}` | `~` expanded; must be absolute (`"path" precisa ser absoluto`) and an existing file (`não há arquivo "<p>"`) |
+| `folders.add` | `path`* | `null` | `~` expanded; must be absolute (`"path" precisa ser absoluto`) and an existing directory (`não há pasta "<p>"`); a path inside a git repository adds its main worktree, like the UI |
+| `folders.remove` | `path`* | `null` | `~` expanded; must be absolute; resolved to the git main worktree like `folders.add`, then must be a sidebar folder (`a pasta "<root>" não está na lateral`); closes its tabs, like the UI |
 
 ### 2.5 Session JSON (`sessions.list` / `sessions.focused`)
 
@@ -439,12 +518,14 @@ Params validated by `_text(key)` are required strings (`"<key>" é obrigatório`
   "done": bool, "hibernated": bool, "exited": bool, "tint": "<tint name>"|null, "promptSuggestion": string|null, "backgroundAgents": int, "backgroundCommands": bool, "onScreen": bool, "focused": bool,
   "startedAt": "<ISO-8601 local, no Z>", "project": "<name|null>", "featureOrHotfix": "<name|null>",
   "featureOrHotfixKind": "feature|hotfix|null", "workspaces": ["..."], "launcher": "<name|null>",
+  "context": {"percent": int, "tokens": int, "window": int}|null,
   "owner": "<pluginId|null>", "embedded": bool,
+  "screen": "<screen id>"|null, "screens": ["<screen id>"|null],
   "tag": "<only when owner == caller>",
   "activity": { "prompts": int, "tools": int, "touched": [path], "lastPrompt": str|null, "lastMessage": str|null }
 }
 ```
-`activity` only when the caller has `hooks`. `backgroundCommands`: the tab's claude still has a Bash tool command alive (a `run_in_background` one when it is at rest). `needsYou = !done && status ∈ {waitingInput, waitingAnswer, waitingPermission}`.
+`screens` lists every screen the tab is on, primary first, and `screen` is that primary (`null` = sessions, `"<pluginId>"` = a plugin's own screen, `"<pluginId>/<name>"` = a free screen). `context` is the Claude context-window usage (`null` when unknown). `activity` only when the caller has `hooks`. `backgroundCommands`: the tab's claude still has a Bash tool command alive (a `run_in_background` one when it is at rest). `needsYou = !done && status ∈ {waitingInput, waitingAnswer, waitingPermission}`.
 ClaudeStatus names/labels: `unknown` `—`, `starting` `Abrindo`, `ready` `Pronto`, `working` `Pensando`,
 `tool` `Rodando`, `waitingInput` `Esperando você`, `waitingAnswer` `Pergunta`,
 `waitingPermission` `Permissão`, `idle` `Ocioso`, `ended` `Encerrada`.
@@ -459,6 +540,13 @@ Non-claude tabs (reader/setup/plugin) report `unknown`.
 | `session.closed` | `tabId` (only for non-passive tabs) | `onSession` | — |
 | `session.exited` | `tabId`, `code` (int\|null) | `onSession` | — |
 | `session.status` | `tabId`, `status`, `previous` (emitted after a hook changes status) | `onSession` | — |
+| `session.context` | `tabId`, `context` (`{percent, tokens, window}` or `null`; only when it changed) | `onSession` | — |
+| `session.renamed` | `tabId`, `title` (non-passive tabs) | `onSession` | — |
+| `screen.changed` | `from`, `to` (screen ids, `null` = sessions) | none: only plugins already running | layout |
+| `tab.screenChanged` | `tabId`, `from`, `to` (`null` = sessions); sent by a move (`tab.moveToScreen`, a plugin window sent to sessions or back) when the screen really changes and when a deleted free screen sends a tab back to sessions | none | layout |
+| `tab.screensChanged` | `tabId`, `screens` (every screen the tab is now on, primary first); whenever they change: add, remove, move, closing a pane of a tab on several screens, a new tab landing on a free screen, a deleted screen | none | layout |
+| `layout.changed` | `screen` (id of a screen whose tree changed, `null` = sessions); once per changed screen per UI action or message, including parked screens (`layout.set`, `tab.moveToScreen`), also after `screen.changed` | none | layout |
+| `focus.changed` | `tabId` (`null` when focus clears), `screen`; only when the focused tab differs from the last announced | none | layout |
 | `sidebar.shown` | — | n/a: sent via `tell` only if up; otherwise `wake` + sent from `onReady` | — |
 | `sidebar.hidden` | — | only if up | — |
 
@@ -487,6 +575,10 @@ Only for plugins with `contributes.sidebar`.
 - Revived by: explicit command invocation, `suggestion.start`, `wake` (sidebar tab click),
   `restart`. **Never** by events.
 - A rescanned plugin whose id/main didn't change keeps its process.
+
+### 2.9 Plugin em Rust
+
+Plugins can be written in Rust with the SDK at https://github.com/MatheusPano/maestria-plugins (folder `sdk/rust`), which wraps the framing, `initialize`, the host methods above and the event stream. Two example plugins live in the same repo: `desktops/` (free screens, layout, strip and numbered keybindings with `args`) and `control/` (MCP tools with `ask`, `terminal.read` and `app.control`). A Rust plugin ships one binary per platform and points `main` at it with the object form (§1.1): `{"linux-x64": ["bin/<name>"], "darwin-arm64": […], "default": […]}`.
 
 ---
 

@@ -10,7 +10,7 @@ use crate::{BLOCKS_VERSION, PLUGIN_API};
 
 pub const MAESTRIA_VERSION: &str = env!("CARGO_PKG_VERSION");
 
-pub const CAPABILITIES: [(&str, i64, bool); 26] = [
+pub const CAPABILITIES: [(&str, i64, bool); 33] = [
     ("rfw", 2, true),
     ("floats", 1, true),
     ("input", 1, true),
@@ -37,6 +37,13 @@ pub const CAPABILITIES: [(&str, i64, bool); 26] = [
     ("zoomPan", 1, true),
     ("keyListener", 1, true),
     ("tint", 1, true),
+    ("screens", 1, true),
+    ("layout", 1, true),
+    ("terminalRead", 1, true),
+    ("appControl", 1, true),
+    ("keybindings", 1, true),
+    ("strip", 1, true),
+    ("replicate", 1, true),
 ];
 
 pub const INITIALIZE_TIMEOUT: Duration = Duration::from_secs(10);

@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
 use chrono::TimeDelta;
-use mx_core::ports::{BoxFuture, Clock, HookServer, Notifier, PluginBus, Term, TermFactory, TermInput, TermKey};
+use mx_core::ports::{BoxFuture, Clock, HookServer, Notifier, PluginBus, Term, TermFactory, TermInput, TermKey, TermText};
 use mx_core::text::Time;
 use serde_json::Value;
 
@@ -48,6 +48,8 @@ pub struct TermLog {
     pub kept: bool,
     pub slept: bool,
     pub bash_tool: bool,
+    pub screen: TermText,
+    pub read_scrollbacks: Vec<usize>,
 }
 
 pub struct FakeTerm(Arc<Mutex<TermLog>>);
@@ -152,6 +154,12 @@ impl Term for FakeTerm {
 
     fn exit_code(&self) -> Option<i32> {
         self.log().code
+    }
+
+    fn read_text(&self, scrollback: usize) -> TermText {
+        let mut l = self.log();
+        l.read_scrollbacks.push(scrollback);
+        l.screen.clone()
     }
 }
 
@@ -280,6 +288,7 @@ impl Notifier for FakeNotifier {
 pub struct FakeBus {
     pub events: Mutex<Vec<(String, Value)>>,
     pub closed: Mutex<Vec<(String, String)>>,
+    pub gates: Mutex<Vec<(String, Option<String>)>>,
 }
 
 impl FakeBus {
@@ -289,7 +298,8 @@ impl FakeBus {
 }
 
 impl PluginBus for FakeBus {
-    fn emit(&self, event: &str, data: Value, _activations: &[&str], _permission: Option<&str>) {
+    fn emit(&self, event: &str, data: Value, _activations: &[&str], permission: Option<&str>) {
+        self.gates.lock().unwrap().push((event.to_owned(), permission.map(str::to_owned)));
         self.events.lock().unwrap().push((event.to_owned(), data));
     }
 

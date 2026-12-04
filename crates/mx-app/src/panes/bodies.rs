@@ -42,7 +42,7 @@ fn reader_actions(host: &Entity<StoreHost>, tab: &str) -> ReaderActions {
         toggle_pin: Some(Rc::new(move |_, cx| update_store(&pin_host, cx, |s| s.toggle_pin(&pin_tab)))),
         close: Some(Rc::new(move |_, cx| {
             update_store(&close_host, cx, |s| {
-                s.close_tab(&close_tab);
+                s.close_pane(&close_tab);
             })
         })),
     }
@@ -64,6 +64,7 @@ impl Bodies {
     pub fn sync(&mut self, env: &SurfaceEnv, window: &mut Window, cx: &mut Context<PaneArea>) {
         let store = &env.host.read(cx).store;
         let open: Vec<Tab> = store.open_panes().into_iter().cloned().collect();
+        let pins: Vec<String> = open.iter().filter(|t| store.is_pinned(&t.id)).map(|t| t.id.clone()).collect();
         let home = store.options().home.clone();
         let alive: Vec<String> = store.tabs().iter().filter(|t| t.is_setup()).map(|t| t.id.clone()).collect();
         let mut views = Vec::new();
@@ -87,7 +88,7 @@ impl Bodies {
             surface.sync(view, &env, cx);
         }
         self.surfaces.retain(|id, _| views.iter().any(|(v, _)| v == id));
-        self.sync_setups(env, &open, &alive, window, cx);
+        self.sync_setups(env, &open, &pins, &alive, window, cx);
     }
 
     fn sync_reader(
@@ -100,13 +101,14 @@ impl Bodies {
         cx: &mut Context<PaneArea>,
     ) {
         let theme = env.theme.clone();
+        let pinned = env.host.read(cx).store.is_pinned(&t.id);
         match self.readers.get_mut(&t.id) {
             Some(r) => {
                 let changed = r.doc != doc;
                 if changed {
                     r.doc = doc.clone();
                 }
-                let (pinned, zoom, cwd) = (t.pinned, t.zoom as f32, t.cwd.clone());
+                let (zoom, cwd) = (t.zoom as f32, t.cwd.clone());
                 r.view.update(cx, |v, cx| {
                     if changed {
                         v.set_doc(mx_doc(&doc), cx);
@@ -120,7 +122,7 @@ impl Bodies {
             }
             None => {
                 let actions = reader_actions(&env.host, &t.id);
-                let (pinned, zoom, cwd) = (t.pinned, t.zoom as f32, t.cwd.clone());
+                let (zoom, cwd) = (t.zoom as f32, t.cwd.clone());
                 let first = mx_doc(&doc);
                 let view = cx.new(|cx| {
                     let mut v = ReaderView::new(first, theme, actions, cx);
@@ -135,11 +137,11 @@ impl Bodies {
         }
     }
 
-    fn sync_setups(&mut self, env: &SurfaceEnv, open: &[Tab], alive: &[String], window: &mut Window, cx: &mut Context<PaneArea>) {
+    fn sync_setups(&mut self, env: &SurfaceEnv, open: &[Tab], pins: &[String], alive: &[String], window: &mut Window, cx: &mut Context<PaneArea>) {
         for t in open.iter().filter(|t| t.is_setup()) {
             let Some(setup) = t.setup.clone() else { continue };
             let mx_setup = MxSetup { root: setup.root.clone(), selected: setup.selected.clone() };
-            let (theme, pinned, zoom) = (env.theme.clone(), t.pinned, t.zoom as f32);
+            let (theme, pinned, zoom) = (env.theme.clone(), pins.contains(&t.id), t.zoom as f32);
             let title = t.custom_label.clone();
             match self.setups.get_mut(&t.id) {
                 Some(view) => {
@@ -212,7 +214,7 @@ fn setup_actions(host: &Entity<StoreHost>, tab: &str) -> SetupActions {
         open_in_editor: path(|s, p| s.open_in_editor(p)),
         reveal: path(|s, p| s.reveal_file(p)),
         close: on_tab(|s, t| {
-            s.close_tab(t);
+            s.close_pane(t);
         }),
         toggle_pin: on_tab(|s, t| s.toggle_pin(t)),
         changed: Some(Rc::new(move |setup: MxSetup, _, cx| {

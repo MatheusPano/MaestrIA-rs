@@ -46,9 +46,13 @@ pub struct Header {
     files: usize,
     files_open: bool,
     zoomed: bool,
+    shared: bool,
 }
 
-pub fn close_tooltip() -> String {
+pub fn close_tooltip(shared: bool) -> String {
+    if shared {
+        return "Tirar deste desktop — a conversa continua nos outros".into();
+    }
     format!(
         "Tirar do painel — a sessão continua na lateral\n{} encerra a sessão",
         keys::CLOSE_PANE
@@ -83,7 +87,7 @@ impl Header {
                 .iter()
                 .filter(|x| x.id != t.id && !x.exited && x.agent_name.is_some() && x.agent_name == t.agent_name)
                 .count(),
-            pin: (t.pinned || store.pane_count() > 1).then_some(t.pinned),
+            pin: (store.is_pinned(&t.id) || store.pane_count() > 1).then_some(store.is_pinned(&t.id)),
             done: t.done,
             dim: show_focus && !focused,
             tint: store.tint_of(&t.id).map(|tt| mx.tab_tint(tt)),
@@ -93,6 +97,7 @@ impl Header {
             files: t.hooks.touched.len(),
             files_open: false,
             zoomed: store.zoomed() == Some(t.id.as_str()),
+            shared: store.shared_here(&t.id),
         }
     }
 
@@ -190,7 +195,7 @@ impl Header {
                 crate::app::panel_actions::set_done(&id, !done, window, cx)
             }));
         }
-        buttons.push(self.button(mx, ("close", Icon::CloseRounded, faint), close_tooltip(), host, |s, id| s.dismiss(id)));
+        buttons.push(self.button(mx, ("close", Icon::CloseRounded, faint), close_tooltip(self.shared), host, |s, id| s.dismiss(id)));
 
         let lead: AnyElement = match self.kind {
             TabKind::Claude => claude_avatar(mx, self.status, 22., self.done, self.hibernated).into_any_element(),
@@ -428,7 +433,7 @@ fn more_button(mx: &Mx, tab: &str) -> AnyElement {
         .tooltip(tip("Mais"))
         .on_click(move |ev, _, cx: &mut App| {
             cx.stop_propagation();
-            crate::app::panel_actions::open_panel_menu(&tab, ev.position(), cx);
+            crate::app::panel_actions::open_pane_menu(&tab, ev.position(), cx);
         })
         .child(icon(Icon::MoreHoriz, 16., mx.fg_faint))
         .into_any_element()
@@ -471,8 +476,13 @@ mod tests {
     #[test]
     fn the_close_tooltip_names_the_chord_that_ends_the_session() {
         assert_eq!(
-            close_tooltip(),
+            close_tooltip(false),
             "Tirar do painel — a sessão continua na lateral\nCtrl+Shift+W encerra a sessão"
         );
+    }
+
+    #[test]
+    fn on_several_screens_the_close_tooltip_says_the_others_keep_it() {
+        assert_eq!(close_tooltip(true), "Tirar deste desktop — a conversa continua nos outros");
     }
 }
