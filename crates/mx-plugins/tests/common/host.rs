@@ -219,6 +219,10 @@ impl PluginHostApi for FakeHost {
         self.rec(format!("screen.configure {id:?} {scoped}"));
         done(Ok(()))
     }
+    fn screen_set_folders(&self, _: &PluginInfo, id: Option<String>, folders: Option<Vec<String>>) -> HostResult<'_, ()> {
+        self.rec(format!("screen.folders.set {id:?} {folders:?}"));
+        done(Ok(()))
+    }
     fn screens(&self, _: &PluginInfo) -> HostResult<'_, Vec<ScreenJson>> {
         done(Ok(self.screens.clone()))
     }

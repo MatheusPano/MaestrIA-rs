@@ -65,7 +65,7 @@ MaestrIA mínima, e um plugin que pede uma mais nova é recusado ao carregar e m
   inválida }`, `OpenClaude { background }`, `OpenShell`, `ViewOpen { from, width, height }`, `ViewUpdate`,
   `SidebarUpdate { badge: BadgeUpdate }`, `FloatContent`, `SuggestionCreated`, `RfwUpdate`,
   `TabOwner { tab_id, kind, owner }`.
-- Com `layout` (`dispatch_layout`): screen_create/delete/configure, screens, screen_enter, move_to_screen, add_to_screen, remove_from_screen (`tab.addToScreen`/`tab.removeFromScreen {tabId, screen}`), layout_get/set (folhas = id de aba, splits `{axis, weights, children}`; `screen` ausente = atual, `null` = sessões; `layout.set` recusa aba que não está naquela tela),
+- Com `layout` (`dispatch_layout`): screen_create/delete/configure, screen_set_folders (`screen.folders.set {id, folders: [root] | null}`), screens, screen_enter, move_to_screen, add_to_screen, remove_from_screen (`tab.addToScreen`/`tab.removeFromScreen {tabId, screen}`), layout_get/set (folhas = id de aba, splits `{axis, weights, children}`; `screen` ausente = atual, `null` = sessões; `layout.set` recusa aba que não está naquela tela),
   pane_focus/focus_toward/swap_toward/place/unplace/drop_at_edge/zoom/equalize/undo/pin, sidebar_show (idempotente)/toggle, strip_set/clear.
   Tipos: `Dir`, `Edge`, `PlaceHow`, `PanePlace`, `StripEntry`, `ScreenCreate`. Ids de tela: `None` = sessões, `"<plugin>"` = tela própria, `"<plugin>/<nome>"` = tela livre.
 - Com `terminal.read`: `read_terminal(ReadTerminal { tab_id, scrollback })` → `{text, cursor, rows, cols}` (scrollback 0..10000).

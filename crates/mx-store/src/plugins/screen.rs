@@ -20,6 +20,8 @@ pub struct Screens {
     pub(crate) parked: HashMap<Option<String>, Parked>,
     pub(crate) free: Vec<FreeScreen>,
     pub(crate) scoped_sessions: Option<String>,
+    /// The plugin that chose the sessions screen's folders, and those folders.
+    pub(crate) sessions_folders: Option<(String, Vec<String>)>,
     pub(crate) last_free: Option<String>,
 }
 

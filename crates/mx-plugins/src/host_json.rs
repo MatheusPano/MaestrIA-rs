@@ -127,6 +127,7 @@ pub struct ScreenJson {
     pub owner: Option<String>,
     pub current: bool,
     pub scoped: bool,
+    pub folders: Option<Vec<String>>,
     pub tabs: Vec<String>,
     pub focused: Option<String>,
 }
@@ -139,6 +140,7 @@ impl ScreenJson {
         m.insert("owner".into(), opt(&self.owner));
         m.insert("current".into(), Value::from(self.current));
         m.insert("scoped".into(), Value::from(self.scoped));
+        m.insert("folders".into(), self.folders.as_deref().map_or(Value::Null, strings));
         m.insert("tabs".into(), strings(&self.tabs));
         m.insert("focused".into(), opt(&self.focused));
         Value::Object(m)

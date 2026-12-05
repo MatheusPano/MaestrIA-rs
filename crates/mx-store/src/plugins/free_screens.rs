@@ -16,6 +16,7 @@ pub(crate) struct FreeScreen {
     pub(crate) plugin: String,
     pub(crate) title: String,
     pub(crate) scoped: bool,
+    pub(crate) folders: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -25,6 +26,7 @@ pub struct ScreenInfo {
     pub owner: Option<String>,
     pub current: bool,
     pub scoped: bool,
+    pub folders: Option<Vec<String>>,
     pub tabs: Vec<String>,
     pub focused: Option<String>,
 }
@@ -56,6 +58,7 @@ impl Store {
                 plugin: plugin.to_owned(),
                 title: title.unwrap_or_else(|| name.to_owned()),
                 scoped: scoped.unwrap_or(false),
+                folders: None,
             }),
         }
         self.save();
@@ -89,6 +92,59 @@ impl Store {
         self.save();
         self.mark(Areas::SIDEBAR | Areas::PLUGINS);
         Ok(())
+    }
+
+    pub fn set_screen_folders(&mut self, plugin: &str, id: Option<&str>, folders: Option<Vec<String>>) -> Result<(), String> {
+        match id {
+            None => {
+                let owner = self.plugin.screens.sessions_folders.as_ref().map(|(o, _)| o.clone());
+                if let Some(o) = owner.filter(|o| o != plugin && self.owner_active(o)) {
+                    return match folders {
+                        Some(_) => Err(format!("as pastas da tela de sessões já são do plugin {o}")),
+                        None => Ok(()),
+                    };
+                }
+                self.plugin.screens.sessions_folders = folders.map(|f| (plugin.to_owned(), f));
+            }
+            Some(id) => {
+                self.own_free_screen(plugin, id)?;
+                if let Some(f) = self.plugin.screens.free.iter_mut().find(|f| f.id == id) {
+                    f.folders = folders;
+                }
+            }
+        }
+        self.mark(Areas::SIDEBAR | Areas::PLUGINS);
+        Ok(())
+    }
+
+    /// The folders the sidebar lists on the current screen, or `None` when it lists every one.
+    pub fn screen_folders(&self) -> Option<&[String]> {
+        self.folders_on(self.screen())
+    }
+
+    fn folders_on(&self, screen: Option<&str>) -> Option<&[String]> {
+        match screen {
+            None => self
+                .plugin
+                .screens
+                .sessions_folders
+                .as_ref()
+                .filter(|(o, _)| self.owner_active(o))
+                .map(|(_, f)| f.as_slice()),
+            Some(id) => self
+                .free_screen(id)
+                .filter(|f| self.owner_active(&f.plugin))
+                .and_then(|f| f.folders.as_deref()),
+        }
+    }
+
+    /// Whether the sidebar lists this folder on the current screen: it is one of the screen's
+    /// folders, or one of its tabs is on the screen.
+    pub fn folder_on_screen(&self, root: &str) -> bool {
+        let Some(folders) = self.screen_folders() else {
+            return true;
+        };
+        folders.iter().any(|f| f == root) || self.tabs_of(root).iter().any(|t| !t.embedded && self.is_on(t, self.screen()))
     }
 
     pub fn screens(&self) -> Vec<ScreenInfo> {
@@ -213,7 +269,8 @@ impl Store {
             .collect();
         tabs.extend(rest);
         let focused = self.focus_of(id.as_deref()).map(str::to_owned);
-        ScreenInfo { id, title, owner, current, scoped, tabs, focused }
+        let folders = self.folders_on(id.as_deref()).map(<[String]>::to_vec);
+        ScreenInfo { id, title, owner, current, scoped, folders, tabs, focused }
     }
 
     fn own_free_screen(&self, plugin: &str, id: &str) -> Result<(), String> {
@@ -320,6 +377,9 @@ impl Store {
         if self.plugin.screens.scoped_sessions.as_deref().is_some_and(|p| !self.owner_active(p)) {
             self.plugin.screens.scoped_sessions = None;
         }
+        if self.plugin.screens.sessions_folders.as_ref().is_some_and(|(p, _)| !self.owner_active(p)) {
+            self.plugin.screens.sessions_folders = None;
+        }
     }
 
     pub(crate) fn saved_screens(&self, index_of: &dyn Fn(&str) -> i64) -> Vec<SavedScreen> {
@@ -362,6 +422,7 @@ impl Store {
                 plugin: s.plugin.clone(),
                 title: s.title.clone(),
                 scoped: s.scoped,
+                folders: None,
             });
         }
     }

@@ -279,6 +279,11 @@ impl PluginHostApi for PluginHost {
         self.run(move |s| s.configure_screen(&p, id.as_deref(), scoped).map_err(RpcError::invalid))
     }
 
+    fn screen_set_folders(&self, plugin: &PluginInfo, id: Option<String>, folders: Option<Vec<String>>) -> HostResult<'_, ()> {
+        let p = plugin.id.clone();
+        self.run(move |s| s.set_screen_folders(&p, id.as_deref(), folders).map_err(RpcError::invalid))
+    }
+
     fn screens(&self, _: &PluginInfo) -> HostResult<'_, Vec<ScreenJson>> {
         self.run(|s| {
             Ok(s.screens()
@@ -289,6 +294,7 @@ impl PluginHostApi for PluginHost {
                     owner: i.owner,
                     current: i.current,
                     scoped: i.scoped,
+                    folders: i.folders,
                     tabs: i.tabs,
                     focused: i.focused,
                 })

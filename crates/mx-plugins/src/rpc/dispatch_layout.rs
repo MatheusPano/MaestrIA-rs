@@ -31,6 +31,17 @@ fn optional_screen(params: &Obj) -> Result<Option<Option<String>>, RpcError> {
     }
 }
 
+fn folder_list(params: &Obj) -> Result<Option<Vec<String>>, RpcError> {
+    let invalid = || RpcError::invalid("\"folders\" é uma lista de pastas ou null");
+    match params.get("folders") {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Array(items)) => {
+            items.iter().map(|v| v.as_str().map(str::to_owned).ok_or_else(invalid)).collect::<Result<_, _>>().map(Some)
+        }
+        Some(_) => Err(invalid()),
+    }
+}
+
 fn dir(params: &Obj) -> Result<Dir, RpcError> {
     match params.get("dir").and_then(Value::as_str) {
         Some("left") => Ok(Dir::Left),
@@ -106,6 +117,7 @@ fn is_layout_method(method: &str) -> bool {
         "screen.create"
             | "screen.delete"
             | "screen.configure"
+            | "screen.folders.set"
             | "screen.list"
             | "screen.enter"
             | "tab.moveToScreen"
@@ -140,6 +152,9 @@ async fn run(api: &dyn PluginHostApi, p: &PluginInfo, method: &str, params: &Obj
         "screen.delete" => api.screen_delete(p, text(params, "id")?).await.map(|_| Value::Null),
         "screen.configure" => {
             api.screen_configure(p, screen_id(params, "id")?, is_true(params, "scoped")).await.map(|_| Value::Null)
+        }
+        "screen.folders.set" => {
+            api.screen_set_folders(p, screen_id(params, "id")?, folder_list(params)?).await.map(|_| Value::Null)
         }
         "screen.list" => Ok(api.screens(p).await?.iter().map(|s| s.to_json()).collect()),
         "screen.enter" => api.screen_enter(p, screen_id(params, "id")?).await.map(|_| Value::Null),

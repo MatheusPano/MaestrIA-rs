@@ -41,10 +41,11 @@ async fn run(method: &str, params: Value) -> (Result<Value, RpcError>, Arc<FakeH
     call(FakeHost::default(), &with(&["layout"]), method, params).await
 }
 
-const METHODS: [(&str, &str); 24] = [
+const METHODS: [(&str, &str); 25] = [
     ("screen.create", r#"{"name":"a"}"#),
     ("screen.delete", r#"{"id":"desk/a"}"#),
     ("screen.configure", r#"{"id":null,"scoped":true}"#),
+    ("screen.folders.set", r#"{"id":null,"folders":["/r"]}"#),
     ("screen.list", "{}"),
     ("screen.enter", r#"{"id":null}"#),
     ("tab.moveToScreen", r#"{"tabId":"t","screen":null}"#),
@@ -142,6 +143,7 @@ async fn screen_list_is_camel_case_with_null_for_sessions() {
                 owner: None,
                 current: true,
                 scoped: false,
+                folders: None,
                 tabs: vec!["a".into()],
                 focused: Some("a".into()),
             },
@@ -151,6 +153,7 @@ async fn screen_list_is_camel_case_with_null_for_sessions() {
                 owner: Some("desk".into()),
                 current: false,
                 scoped: true,
+                folders: Some(vec!["/repo/a".into()]),
                 tabs: vec![],
                 focused: None,
             },
@@ -161,10 +164,25 @@ async fn screen_list_is_camel_case_with_null_for_sessions() {
     assert_eq!(
         out.unwrap(),
         json!([
-            {"id": null, "title": "Sessões", "owner": null, "current": true, "scoped": false, "tabs": ["a"], "focused": "a"},
-            {"id": "desk/x", "title": "X", "owner": "desk", "current": false, "scoped": true, "tabs": [], "focused": null}
+            {"id": null, "title": "Sessões", "owner": null, "current": true, "scoped": false, "folders": null, "tabs": ["a"], "focused": "a"},
+            {"id": "desk/x", "title": "X", "owner": "desk", "current": false, "scoped": true, "folders": ["/repo/a"], "tabs": [], "focused": null}
         ])
     );
+}
+
+#[tokio::test]
+async fn screen_folders_take_a_list_or_null_for_every_folder() {
+    let (out, host) = run("screen.folders.set", json!({"id": "desk/a", "folders": ["/r/a", "/r/b"]})).await;
+    assert_eq!(out.unwrap(), Value::Null);
+    assert_eq!(host.calls(), vec![r#"screen.folders.set Some("desk/a") Some(["/r/a", "/r/b"])"#]);
+    let (_, host) = run("screen.folders.set", json!({"id": null, "folders": null})).await;
+    assert_eq!(host.calls(), vec!["screen.folders.set None None"]);
+    let (_, host) = run("screen.folders.set", json!({"id": null})).await;
+    assert_eq!(host.calls(), vec!["screen.folders.set None None"]);
+    let (out, _) = run("screen.folders.set", json!({"id": null, "folders": [1]})).await;
+    assert_eq!(out, Err(RpcError::invalid("\"folders\" é uma lista de pastas ou null")));
+    let (out, _) = run("screen.folders.set", json!({"folders": []})).await;
+    assert_eq!(out, Err(RpcError::required("id")));
 }
 
 #[tokio::test]

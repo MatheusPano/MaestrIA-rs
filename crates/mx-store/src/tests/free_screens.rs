@@ -388,3 +388,43 @@ async fn dragging_a_hidden_tab_into_sessions_releases_it_from_its_screen() {
     rig.s.touch();
     assert!(rig.pinned("right"));
 }
+
+#[test]
+fn a_screen_lists_only_its_folders_and_the_ones_with_tabs_on_it() {
+    let mut rig = desk();
+    rig.folder("/lms", "lms");
+    rig.folder("/atlas", "atlas");
+    assert!(rig.s.folder_on_screen("/atlas"));
+    rig.s.set_screen_folders("desk", Some("desk/2"), Some(vec!["/lms".into()])).unwrap();
+    assert_eq!(rig.s.screen_folders(), None);
+    assert!(rig.s.folder_on_screen("/atlas"));
+    rig.s.enter_screen(Some("desk/2".into())).unwrap();
+    assert_eq!(rig.s.screen_folders(), Some(&["/lms".to_owned()][..]));
+    assert!(rig.s.folder_on_screen("/lms"));
+    assert!(!rig.s.folder_on_screen("/atlas"));
+    assert!(!rig.s.folder_on_screen("/repo"));
+    rig.s.move_to_screen("right", Some("desk/2".into()), false).unwrap();
+    assert!(rig.s.folder_on_screen("/repo"));
+    rig.s.set_screen_folders("desk", Some("desk/2"), None).unwrap();
+    assert!(rig.s.folder_on_screen("/atlas"));
+}
+
+#[tokio::test]
+async fn the_sessions_screen_folders_belong_to_one_plugin_and_leave_with_it() {
+    let mut rig = desk();
+    rig.folder("/lms", "lms");
+    rig.folder("/atlas", "atlas");
+    rig.s.set_screen_folders("desk", None, Some(vec!["/lms".into()])).unwrap();
+    assert!(!rig.s.folder_on_screen("/atlas"));
+    assert!(rig.s.folder_on_screen("/repo"), "has tabs on the sessions screen");
+    assert_eq!(rig.s.screens()[0].folders, Some(vec!["/lms".to_owned()]));
+    let err = rig.s.set_screen_folders("git", None, Some(vec![])).unwrap_err();
+    assert_eq!(err, "as pastas da tela de sessões já são do plugin desk");
+    rig.s.set_screen_folders("git", None, None).unwrap();
+    assert!(!rig.s.folder_on_screen("/atlas"), "another plugin's null changes nothing");
+    assert!(rig.s.set_screen_folders("git", Some("desk/2"), None).is_err());
+    rig.s.set_plugin_enabled("desk", false);
+    rig.s.settle().await;
+    assert!(rig.s.folder_on_screen("/atlas"));
+    assert_eq!(rig.s.screens()[0].folders, None);
+}
