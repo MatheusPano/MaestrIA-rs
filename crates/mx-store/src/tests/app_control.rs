@@ -270,6 +270,7 @@ fn reader_open_file_opens_a_reader() {
     assert_eq!(rig.s.plugin_open_file("notas.md").unwrap_err().message, "\"path\" precisa ser absoluto");
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn folders_add_then_remove() {
     let mut rig = desk();
@@ -302,6 +303,7 @@ async fn folders_add_and_remove_refuse_relative_paths() {
     assert_eq!(err.message, "\"path\" precisa ser absoluto");
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn folders_remove_finds_the_folder_by_its_git_main_root() {
     let runner = mx_sys::FakeRunner::new();
