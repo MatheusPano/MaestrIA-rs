@@ -97,7 +97,9 @@ Group(idx of 4)} chosen_tint_of reading() last_import() matches(t) hits() has_hi
   settle waits out the folder-trust prompt (2 s × 300); alerts of a tab with a portrait carry it.
 - Screens: `None` = sessions, `"<plugin>"` = the plugin's own screen (`contributes.screen`), `"<plugin>/<name>"` =
   free screen. `create_screen delete_screen configure_screen screens() -> Vec<ScreenInfo> enter_screen
-  move_to_screen add_to_screen remove_from_screen screen_scoped screens_of is_on`. `Tab.memberships` (screen + per-screen pin)
+  move_to_screen add_to_screen remove_from_screen screen_scoped screens_of is_on set_screen_folders screen_folders
+  folder_on_screen`. A screen's folder list (not saved; `None` = every folder) limits the sidebar's folders while it is
+  current; a folder with a tab on the screen still shows. `Tab.memberships` (screen + per-screen pin)
   is the one source of a tab's screens (empty = its home: the plugin screen of its view or owner, else sessions); every tree
   holds only tabs on that screen, once. `close_pane` takes a tab on several screens off the current one, `close_tab` ends
   it everywhere. The current screen is its own state:

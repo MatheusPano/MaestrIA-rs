@@ -29,7 +29,8 @@ fn mount(cx: &mut TestAppContext, setup: impl FnOnce(&mut Store)) -> (Tabs, &mut
     let mut store = r.s;
     let state = r.dir.path().join("state");
     std::fs::create_dir_all(&state).unwrap();
-    let config = json!({"folders": [{"root": "/repo", "name": "repo", "collapsed": false}]});
+    let folder = |root: &str| json!({"root": root, "name": &root[1..], "collapsed": false});
+    let config = json!({"folders": [folder("/repo"), folder("/lms"), folder("/web"), folder("/atlas")]});
     std::fs::write(state.join("config.json"), config.to_string()).unwrap();
     store.load();
     let plugins = r.dir.path().join("plugins");
@@ -90,6 +91,41 @@ fn an_unscoped_free_screen_lists_every_screen(cx: &mut TestAppContext) {
         s.configure_screen("desk", Some("desk/2"), false).unwrap();
     });
     assert_eq!(rows(cx, &tabs), [tabs.here.clone(), tabs.away.clone()]);
+}
+
+#[gpui::test]
+fn every_folder_shows_while_the_screen_has_no_folder_list(cx: &mut TestAppContext) {
+    let (_, cx) = mount(cx, |s| s.enter_screen(Some("desk/2".into())).unwrap());
+    for root in ["/repo", "/lms", "/web", "/atlas"] {
+        assert!(drawn(cx, &format!("row:folder:{root}@")), "{root}");
+    }
+}
+
+#[gpui::test]
+fn a_screen_lists_its_folders_and_the_ones_with_a_tab_on_it(cx: &mut TestAppContext) {
+    let (_, cx) = mount(cx, |s| {
+        s.set_screen_folders("desk", Some("desk/2"), Some(vec!["/lms".into()])).unwrap();
+        s.enter_screen(Some("desk/2".into())).unwrap();
+    });
+    assert!(drawn(cx, "row:folder:/lms@"));
+    assert!(drawn(cx, "row:folder:/repo@"), "its tab moved to desk/2");
+    assert!(!drawn(cx, "row:folder:/web@"));
+    assert!(!drawn(cx, "row:folder:/atlas@"));
+}
+
+#[gpui::test]
+fn a_workspace_shows_only_while_one_of_its_folders_does(cx: &mut TestAppContext) {
+    let mut ids = (String::new(), String::new());
+    let (_, cx) = mount(cx, |s| {
+        ids.0 = s.create_workspace("Apps", &["/lms", "/web"], None).unwrap();
+        ids.1 = s.create_workspace("Outros", &["/atlas"], None).unwrap();
+        s.set_screen_folders("desk", None, Some(vec!["/lms".into()])).unwrap();
+    });
+    let (apps, others) = ids;
+    assert!(drawn(cx, &format!("row:workspace:{apps}@")));
+    assert!(drawn(cx, &format!("row:folder:/lms@{apps}")));
+    assert!(!drawn(cx, &format!("row:folder:/web@{apps}")));
+    assert!(!drawn(cx, &format!("row:workspace:{others}@")));
 }
 
 fn desktops() -> Vec<StripItem> {

@@ -211,6 +211,8 @@ pub trait PluginHostApi: Send + Sync {
     fn screen_create(&self, plugin: &PluginInfo, request: ScreenCreate) -> HostResult<'_, String>;
     fn screen_delete(&self, plugin: &PluginInfo, id: String) -> HostResult<'_, ()>;
     fn screen_configure(&self, plugin: &PluginInfo, id: Option<String>, scoped: bool) -> HostResult<'_, ()>;
+    /// The folders (`root`s) the sidebar lists on that screen; `None` lists every folder.
+    fn screen_set_folders(&self, plugin: &PluginInfo, id: Option<String>, folders: Option<Vec<String>>) -> HostResult<'_, ()>;
     fn screens(&self, plugin: &PluginInfo) -> HostResult<'_, Vec<ScreenJson>>;
     fn screen_enter(&self, plugin: &PluginInfo, id: Option<String>) -> HostResult<'_, ()>;
     fn move_to_screen(

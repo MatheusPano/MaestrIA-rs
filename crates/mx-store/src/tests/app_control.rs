@@ -270,6 +270,7 @@ fn reader_open_file_opens_a_reader() {
     assert_eq!(rig.s.plugin_open_file("notas.md").unwrap_err().message, "\"path\" precisa ser absoluto");
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn folders_add_then_remove() {
     let mut rig = desk();
@@ -302,6 +303,7 @@ async fn folders_add_and_remove_refuse_relative_paths() {
     assert_eq!(err.message, "\"path\" precisa ser absoluto");
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn folders_remove_finds_the_folder_by_its_git_main_root() {
     let runner = mx_sys::FakeRunner::new();
@@ -312,6 +314,7 @@ async fn folders_remove_finds_the_folder_by_its_git_main_root() {
     assert_eq!(removing(&mut rig, &wt).await, Ok(()));
     assert!(rig.s.find_folder("/repo").is_none());
 }
+#[cfg(unix)]
 const KEEP_ARGS: &str = r#"#!/bin/sh
 while IFS= read -r l; do
   id=$(echo "$l" | sed -n 's/.*"id":\([0-9][0-9]*\).*/\1/p')
@@ -325,6 +328,7 @@ while IFS= read -r l; do
 done
 "#;
 
+#[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
 async fn app_run_passes_args_to_the_plugin_command() {
     use std::os::unix::fs::PermissionsExt;

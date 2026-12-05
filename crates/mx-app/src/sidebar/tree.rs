@@ -77,12 +77,17 @@ impl Ctx<'_> {
         if filtering && !self.store.has_hits_in_workspace(&w.id) {
             return None;
         }
-        let folders = self.store.folders_of(&w.id);
+        let on_screen = |f: &&Folder| self.store.folder_on_screen(&f.root);
+        let members: Vec<&Folder> = self.store.members_of(&w.id).into_iter().filter(on_screen).collect();
+        if members.is_empty() && self.store.screen_folders().is_some() {
+            return None;
+        }
+        let folders: Vec<&Folder> = self.store.folders_of(&w.id).into_iter().filter(on_screen).collect();
         let parent = self.store.root_folder_of(&w.id);
         let collapsed = w.collapsed && !filtering;
         let hide_folders = parent.is_some() && w.hide_folders && !filtering;
         let unseen = match (collapsed, hide_folders) {
-            (true, _) => self.store.members_of(&w.id),
+            (true, _) => members,
             (false, true) => folders.clone(),
             (false, false) => Vec::new(),
         };
@@ -140,7 +145,7 @@ impl Ctx<'_> {
         let mut col = div().flex().flex_col().child(header);
         if !collapsed {
             let mut kids: Vec<AnyElement> = Vec::new();
-            if let Some(f) = parent {
+            if let Some(f) = parent.filter(on_screen) {
                 let tabs = self.store.tabs_of(&f.root);
                 if !tabs.is_empty() || !self.store.features_of(&f.root).is_empty() {
                     kids.extend(self.folder_body(f, &tabs, Some(&w.id)));
@@ -170,6 +175,9 @@ impl Ctx<'_> {
         let mx = self.mx;
         let filtering = self.store.filtering();
         if filtering && !self.store.has_hits(&f.root) {
+            return None;
+        }
+        if !self.store.folder_on_screen(&f.root) {
             return None;
         }
         let within = ws.map(|w| w.id.as_str());
