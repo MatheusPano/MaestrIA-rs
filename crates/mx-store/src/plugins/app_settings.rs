@@ -4,7 +4,7 @@ use serde_json::{Map, Value, json};
 
 use crate::store::Store;
 
-const APP_SETTINGS: [&str; 17] = [
+const APP_SETTINGS: [&str; 19] = [
     "theme",
     "font",
     "fontSize",
@@ -20,6 +20,8 @@ const APP_SETTINGS: [&str; 17] = [
     "autoUpdate",
     "sidebarHidden",
     "sidebarWidth",
+    "sidebarFlat",
+    "sidebarAutoHide",
     "doNotDisturb",
     "suggestionsToPlugin",
 ];
@@ -71,6 +73,8 @@ impl Store {
             "autoUpdate" => json!(self.updates.app.active()),
             "sidebarHidden" => json!(p.sidebar_hidden),
             "sidebarWidth" => json!(p.sidebar_width),
+            "sidebarFlat" => json!(p.sidebar_flat),
+            "sidebarAutoHide" => json!(p.sidebar_auto_hide),
             "doNotDisturb" => json!(p.do_not_disturb),
             "suggestionsToPlugin" => json!(p.suggestions_to_plugin),
             _ => return None,
@@ -113,6 +117,8 @@ impl Store {
             "autoUpdate" => self.set_auto_update(flag(key, value)?),
             "sidebarHidden" => self.set_sidebar_hidden(flag(key, value)?),
             "sidebarWidth" => self.set_sidebar_width(number(key, value)?),
+            "sidebarFlat" => self.set_sidebar_flat(flag(key, value)?),
+            "sidebarAutoHide" => self.set_sidebar_auto_hide(flag(key, value)?),
             "doNotDisturb" => self.set_do_not_disturb(flag(key, value)?),
             "suggestionsToPlugin" => self.set_suggestions_to_plugin(flag(key, value)?),
             _ => return Err(unknown(key)),

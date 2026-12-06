@@ -250,7 +250,7 @@ impl Store {
 
     pub fn show_sidebar_view(&mut self, plugin: Option<&str>) {
         let live = self.live_sidebar();
-        if !self.prefs.sidebar_hidden && self.shown_plugin().as_deref() == plugin {
+        if !self.prefs.sidebar_hidden && !self.prefs.sidebar_auto_hide && self.shown_plugin().as_deref() == plugin {
             self.set_sidebar_hidden(true);
             self.announce_sidebar(live, false);
             return;

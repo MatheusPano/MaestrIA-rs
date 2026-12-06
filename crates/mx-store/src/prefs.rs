@@ -18,6 +18,8 @@ pub struct Prefs {
     pub focus_follows_mouse: bool,
     pub sidebar_width: f64,
     pub sidebar_hidden: bool,
+    pub sidebar_flat: bool,
+    pub sidebar_auto_hide: bool,
     pub status_bar_top: bool,
     pub rail_order: Vec<String>,
     pub sidebar_view: Option<String>,
@@ -44,6 +46,8 @@ impl Default for Prefs {
             focus_follows_mouse: false,
             sidebar_width: DEFAULT_SIDEBAR_WIDTH,
             sidebar_hidden: false,
+            sidebar_flat: false,
+            sidebar_auto_hide: false,
             status_bar_top: false,
             rail_order: Vec::new(),
             sidebar_view: None,
@@ -140,6 +144,14 @@ impl Store {
 
     pub fn set_sidebar_hidden(&mut self, hidden: bool) {
         self.set_pref(hidden, |p| &mut p.sidebar_hidden);
+    }
+
+    pub fn set_sidebar_flat(&mut self, on: bool) {
+        self.set_pref(on, |p| &mut p.sidebar_flat);
+    }
+
+    pub fn set_sidebar_auto_hide(&mut self, on: bool) {
+        self.set_pref(on, |p| &mut p.sidebar_auto_hide);
     }
 
     pub fn set_status_bar_top(&mut self, top: bool) {

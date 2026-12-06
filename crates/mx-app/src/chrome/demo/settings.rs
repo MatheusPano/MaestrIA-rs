@@ -67,6 +67,8 @@ pub fn data() -> SettingsData {
         focus_follows_mouse: false,
         status_bar_top: false,
         active_tray: false,
+        sidebar_flat: false,
+        sidebar_auto_hide: false,
         shortcuts: shortcuts(),
         plugin_shortcuts: plugin_shortcuts(),
         fixed: fixed_rows(true),

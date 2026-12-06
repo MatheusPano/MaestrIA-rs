@@ -24,7 +24,7 @@ done
 "#;
 
 fn item(id: &str, active: bool, badge: Option<StripBadge>) -> StripItem {
-    StripItem { id: id.into(), label: id.into(), active, badge, tooltip: None }
+    StripItem { id: id.into(), label: id.into(), active, badge, tooltip: None, dim: false }
 }
 
 fn desktops() -> Vec<StripItem> {

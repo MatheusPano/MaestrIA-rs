@@ -169,6 +169,8 @@ impl Config {
             c.sidebar_width = w.clamp(MIN_SIDEBAR_WIDTH, MAX_SIDEBAR_WIDTH);
         }
         c.sidebar_hidden = bool_or(j, "sidebarHidden", &mut skipped);
+        c.sidebar_flat = bool_or(j, "sidebarFlat", &mut skipped);
+        c.sidebar_auto_hide = bool_or(j, "sidebarAutoHide", &mut skipped);
         c.status_bar_top = bool_or(j, "statusBarTop", &mut skipped);
         c.rail_order = strings(j.get("railOrder"));
         c.sidebar_view = get_str(j, "sidebarView").lenient().map(str::to_owned);

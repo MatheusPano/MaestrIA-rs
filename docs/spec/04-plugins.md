@@ -366,7 +366,7 @@ Before `onCall` is wired: `a janela ainda não está pronta` (-32002).
   "sprites": 1, "zoom": 1, "textInput": 1, "openInBackground": 1, "markdown": 1, "pasteImage": 1, "keys": 1,
   "arrows": 1, "wake": 1, "hibernate": 1, "portrait": 1, "closeSessions": 1, "modalFrom": 1, "selectable": 1,
   "rename": 1, "picture": 1, "zoomFocus": 1, "zoomPan": 1, "keyListener": 1, "tint": 1,
-  "screens": 1, "layout": 1, "terminalRead": 1, "appControl": 1, "keybindings": 1, "strip": 1, "replicate": 1, "screenFolders": 1,
+  "screens": 1, "layout": 1, "terminalRead": 1, "appControl": 1, "keybindings": 1, "strip": 2, "replicate": 1, "screenFolders": 1,
   "pluginId": "<id>", "pluginDir": "<dir>", "dataDir": "~/.maestria/plugin-data/<id> (absolute)",
   "permissions": ["hooks", ...], "settings": { ... resolved ... }
 }
@@ -377,7 +377,7 @@ Capability flags come from `CAPABILITIES` (`mx-plugins/src/registry/lifecycle.rs
 `zoomPan: 1` (Rust port only) means `maestria.ZoomView` accepts `panButtons` (§3.4 C.3).
 `keyListener: 1` (Rust port only) means the `maestria.KeyListener` widget (§3.4 C.3) is available.
 `tint: 1` (Rust port only) means `session.tint` exists and the session JSON carries `tint` (§2.5).
-`screens: 1` means `screen.*`, `tab.moveToScreen` and the `screen` field of the session JSON (§2.4.1, §2.5); `layout: 1` the `layout.*`/`pane.*`/`sidebar.show|toggle` methods and the layout events; `terminalRead: 1` means `terminal.read`; `appControl: 1` the `app.control` methods (§2.4.2); `keybindings: 1` means `contributes.keybindings`, `command.invoke.args` and the `super` modifier; `strip: 1` means `sidebar.strip.set|clear`; `replicate: 1` means a tab can be on several screens: `tab.addToScreen`, `tab.removeFromScreen`, the `screens` field of the session JSON and the `tab.screensChanged` event. `screenFolders: 1` means `screen.folders.set` and the `folders` field of `screen.list`. A plugin should feature-detect on these flags: an older Maestria omits them.
+`screens: 1` means `screen.*`, `tab.moveToScreen` and the `screen` field of the session JSON (§2.4.1, §2.5); `layout: 1` the `layout.*`/`pane.*`/`sidebar.show|toggle` methods and the layout events; `terminalRead: 1` means `terminal.read`; `appControl: 1` the `app.control` methods (§2.4.2); `keybindings: 1` means `contributes.keybindings`, `command.invoke.args` and the `super` modifier; `strip: 1` means `sidebar.strip.set|clear`, and `strip: 2` adds the `dim` field of a strip item; `replicate: 1` means a tab can be on several screens: `tab.addToScreen`, `tab.removeFromScreen`, the `screens` field of the session JSON and the `tab.screensChanged` event. `screenFolders: 1` means `screen.folders.set` and the `folders` field of `screen.list`. A plugin should feature-detect on these flags: an older Maestria omits them.
 The result is ignored (any value). Errors → crash `o initialize falhou: <message>`.
 Timeout message: `"initialize" ficou sem resposta por 10s` (generic: `"<method>" ficou sem resposta por <n>s`, code -32002).
 
@@ -483,7 +483,7 @@ All need `layout` (checked before the params). A **screen id** is `null` = sessi
 | `pane.pin` | `tabId`* | `null` | toggle, on the current screen only |
 | `sidebar.show` | `view`* | `null` | idempotent: acts only when the sidebar is hidden or on another view |
 | `sidebar.toggle` | — | `null` | |
-| `sidebar.strip.set` | `items`* `[{id, label, active?, badge?, tooltip?}]` | `null` | a row of pills between the sidebar header and the list; `badge` is `waiting` or `working`; error `a faixa da lateral já é do plugin <id>` while another active plugin holds it |
+| `sidebar.strip.set` | `items`* `[{id, label, active?, badge?, tooltip?, dim?}]` | `null` | a row of pills between the sidebar header and the list; `badge` is `waiting` or `working`; `dim: true` draws the pill faded (an empty slot that is still clickable); error `a faixa da lateral já é do plugin <id>` while another active plugin holds it |
 | `sidebar.strip.clear` | — | `null` | only the owner's call clears; the strip also goes away with the plugin |
 
 A click on a strip item reaches the owner as `view.action {viewId: "strip", action: <item id>}`. Out-of-range enum values → -32602 (`"dir" é left, right, up ou down`, `"edge" é left, right, top ou bottom`, `"how" é replace, beside, below ou auto`, `"badge" é waiting ou working`).

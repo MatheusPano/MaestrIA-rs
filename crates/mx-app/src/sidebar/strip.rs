@@ -45,7 +45,13 @@ fn pill(mx: &Mx, host: &Entity<StoreHost>, item: &StripItem) -> impl IntoElement
         .cursor_pointer()
         .text_size(px(12.))
         .font_weight(if item.active { FontWeight::SEMIBOLD } else { FontWeight::NORMAL })
-        .text_color(if item.active { mx.fg } else { mx.fg_dim })
+        .text_color(if item.active {
+            mx.fg
+        } else if item.dim {
+            mx.fg_faint.opacity(0.5)
+        } else {
+            mx.fg_dim
+        })
         .map(|d| if item.active { d.bg(mx.accent.opacity(0.22)) } else { d.hover(|s| s.bg(hover)) })
         .on_click(move |_, _, cx: &mut App| update_store(&host, cx, |s| s.strip_clicked(&id)))
         .when_some(item.tooltip.clone(), |d, t| d.tooltip(tip(t)))

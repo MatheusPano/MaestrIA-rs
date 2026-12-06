@@ -399,6 +399,7 @@ impl PluginHostApi for PluginHost {
                 active: e.active,
                 badge: e.badge.as_deref().and_then(StripBadge::parse),
                 tooltip: e.tooltip,
+                dim: e.dim,
             })
             .collect();
         self.run(move |s| s.set_strip(&p, items).map_err(RpcError::invalid))

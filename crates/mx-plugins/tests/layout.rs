@@ -225,14 +225,14 @@ async fn directions_edges_and_placements_are_validated() {
 async fn strip_items_are_parsed_and_badges_checked() {
     let items = json!([
         {"id": "1", "label": "1", "active": true, "badge": "waiting", "tooltip": "um"},
-        {"id": "2", "label": "2"}
+        {"id": "2", "label": "2", "dim": true}
     ]);
     let (_, host) = run("sidebar.strip.set", json!({"items": items})).await;
     assert_eq!(
         host.calls(),
         vec![concat!(
-            r#"strip.set [StripEntry { id: "1", label: "1", active: true, badge: Some("waiting"), tooltip: Some("um") }, "#,
-            r#"StripEntry { id: "2", label: "2", active: false, badge: None, tooltip: None }]"#
+            r#"strip.set [StripEntry { id: "1", label: "1", active: true, badge: Some("waiting"), tooltip: Some("um"), dim: false }, "#,
+            r#"StripEntry { id: "2", label: "2", active: false, badge: None, tooltip: None, dim: true }]"#
         )]
     );
     let (out, host) = run("sidebar.strip.set", json!({"items": [{"id": "1", "label": "1", "badge": "idle"}]})).await;

@@ -91,6 +91,7 @@ fn strip_entries(params: &Obj) -> Result<Vec<StripEntry>, RpcError> {
                 active: is_true(item, "active"),
                 badge,
                 tooltip: opt_text(item, "tooltip"),
+                dim: is_true(item, "dim"),
             })
         })
         .collect()
