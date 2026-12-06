@@ -6,7 +6,7 @@ use mx_store::TabTint;
 use mx_theme::{Color, Theme};
 
 pub const GAP: f32 = 8.;
-pub const RADIUS: f32 = 10.;
+pub const RADIUS: f32 = 12.;
 
 pub fn hsla(c: Color) -> Hsla {
     Rgba {
