@@ -129,7 +129,7 @@ fn a_workspace_shows_only_while_one_of_its_folders_does(cx: &mut TestAppContext)
 }
 
 fn desktops() -> Vec<StripItem> {
-    let item = |id: &str, active, badge| StripItem { id: id.into(), label: id.into(), active, badge, tooltip: None };
+    let item = |id: &str, active, badge| StripItem { id: id.into(), label: id.into(), active, badge, tooltip: None, dim: false };
     vec![item("1", false, None), item("2", true, Some(StripBadge::Working)), item("3", false, Some(StripBadge::Waiting))]
 }
 

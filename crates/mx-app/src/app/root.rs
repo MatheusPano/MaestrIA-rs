@@ -8,7 +8,8 @@ use mx_store::{Areas, Changes, Effect, Store};
 use std::rc::Rc;
 
 use crate::app::host::{StoreChanged, StoreHost, update_store};
-use crate::app::theme::{GAP, Mx};
+use crate::app::peek::{self, Peek, Zone};
+use crate::app::theme::{GAP, Mx, RADIUS};
 use crate::app::ui::{self, Ui};
 use crate::app::window_frame;
 use crate::app::{dialogs, settings};
@@ -40,6 +41,7 @@ pub struct Root {
     sessions_open: bool,
     theme: String,
     focus: FocusHandle,
+    peek: Peek,
 }
 
 pub fn fit_sidebar(width: f32, window_width: f32) -> f32 {
@@ -97,6 +99,7 @@ impl Root {
             sessions_open: false,
             theme,
             focus: cx.focus_handle(),
+            peek: Peek::default(),
         }
     }
 
@@ -188,6 +191,11 @@ impl Root {
             UiRequest::Restart { all } => crate::app::restart::request(all, cx),
             UiRequest::FocusSearch => {
                 update_store(&self.host, cx, |s| s.set_sidebar_hidden(false));
+                if self.host.read(cx).store.prefs().sidebar_auto_hide {
+                    self.peek.hide = None;
+                    self.peek.open = true;
+                    cx.notify();
+                }
                 let sidebar = self.sidebar.clone();
                 window.defer(cx, move |window, cx| sidebar.read(cx).focus_search(window));
             }
@@ -205,6 +213,59 @@ impl Root {
                 cx,
             ),
         }
+    }
+
+    fn hover(&mut self, zone: Zone, on: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.peek.set(zone, on);
+        if on {
+            self.peek.hide = None;
+            if !self.peek.open {
+                self.peek.open = true;
+                cx.notify();
+            }
+            return;
+        }
+        if !self.peek.wants_hide(on) {
+            return;
+        }
+        self.peek.hide = Some(cx.spawn_in(window, async move |this, cx| {
+            loop {
+                cx.background_executor().timer(peek::HIDE_AFTER).await;
+                let Ok(done) = this.update_in(cx, |this, window, cx| {
+                    if this.peek.hovered() {
+                        return true;
+                    }
+                    if this.sidebar.read(cx).searching(window) || this.ui.read(cx).top().is_some() {
+                        return false;
+                    }
+                    this.peek.open = false;
+                    cx.notify();
+                    true
+                }) else {
+                    return;
+                };
+                if done {
+                    return;
+                }
+            }
+        }));
+    }
+
+    fn peek_panel(&self, mx: &Mx, width: f32, top: bool, flat: bool, cx: &Context<Self>) -> impl IntoElement {
+        let view = AnyView::from(self.sidebar.clone()).cached(StyleRefinement::default().size_full());
+        div()
+            .id("sidebar-peek")
+            .absolute()
+            .left(px(GAP + rail::WIDTH + GAP))
+            .top(px(if top { 0. } else { GAP }))
+            .bottom(px(if top { GAP } else { 0. }))
+            .w(px(width))
+            .occlude()
+            .rounded(px(RADIUS))
+            .shadow(mx.card_shadow(28., 8.))
+            .when(flat, |d| d.border_1().border_color(mx.border).overflow_hidden())
+            .on_hover(cx.listener(|this, on: &bool, window, cx| this.hover(Zone::Panel, *on, window, cx)))
+            .child(view)
     }
 
     fn grip(&self, mx: &Mx) -> impl IntoElement {
@@ -308,12 +369,22 @@ impl Render for Root {
         let prefs = store.prefs();
         let top = prefs.status_bar_top;
         let hidden = prefs.sidebar_hidden;
+        let auto_hide = prefs.sidebar_auto_hide && !hidden;
+        let flat = prefs.sidebar_flat;
+        let peeking = auto_hide && self.peek.open;
+        let docked = !hidden && !auto_hide;
         let width = fit_sidebar(prefs.sidebar_width as f32, f32::from(window.viewport_size().width));
         let sessions_open = store.bell().sessions_open;
         let banner_text = store.banner().map(|b| (b.to_owned(), store.banner_offers_undo()));
 
         let rail = AnyView::from(self.rail.clone())
             .cached(StyleRefinement::default().w(px(rail::WIDTH + GAP)).h_full().flex_none());
+        let rail = div()
+            .id("rail-hover")
+            .h_full()
+            .flex_none()
+            .when(auto_hide, |d| d.on_hover(cx.listener(|this, on: &bool, window, cx| this.hover(Zone::Rail, *on, window, cx))))
+            .child(rail);
         let sidebar = AnyView::from(self.sidebar.clone())
             .cached(StyleRefinement::default().w(px(width)).h_full().flex_none());
         let frame = window_frame::client_tiling(window);
@@ -332,7 +403,7 @@ impl Render for Root {
             });
         let (status_top, status_bottom) = if top { (Some(status), None) } else { (None, Some(status)) };
         let host = self.host.clone();
-        let (panes_view, sidebar_view) = (self.panes.clone(), (!hidden).then(|| self.sidebar.entity_id()));
+        let (panes_view, sidebar_view) = (self.panes.clone(), (docked || peeking).then(|| self.sidebar.entity_id()));
         let owners = move |cx: &App| {
             let mut ids = panes_view.read(cx).header_views();
             ids.push(panes_view.entity_id());
@@ -353,7 +424,20 @@ impl Render for Root {
             // fazem `window.refresh()`, que limpa todos os caches.
             .child(AnyView::from(self.panes.clone()).cached(StyleRefinement::default().size_full()))
             .child(slots::layer(owners))
-            .child(deferred(self.notices(banner_text, top, cx)).with_priority(NOTICES_ABOVE_PLUGIN_LAYERS));
+            .child(deferred(self.notices(banner_text, top, cx)).with_priority(NOTICES_ABOVE_PLUGIN_LAYERS))
+            .when(auto_hide, |d| {
+                d.child(
+                    div()
+                        .id("sidebar-edge")
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .h_full()
+                        .w(px(peek::EDGE))
+                        .on_hover(cx.listener(|this, on: &bool, window, cx| this.hover(Zone::Edge, *on, window, cx))),
+                )
+            });
+        let peek_panel = peeking.then(|| self.peek_panel(&mx, width, top, flat, cx));
 
         let body = div()
             .size_full()
@@ -364,7 +448,7 @@ impl Render for Root {
             .flex()
             .flex_row()
             .child(rail)
-            .when(!hidden, |d| d.child(sidebar).child(self.grip(&mx)))
+            .when(docked, |d| d.child(sidebar).child(self.grip(&mx)))
             .child(stage);
 
         let ui = self.ui.read(cx);
@@ -394,6 +478,7 @@ impl Render for Root {
                     .min_h_0()
                     .relative()
                     .child(body)
+                    .children(peek_panel)
                     .when(sessions_open, |d| {
                         let view = AnyView::from(self.sessions.clone())
                             .cached(StyleRefinement::default().absolute().inset_0());

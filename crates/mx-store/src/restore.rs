@@ -44,6 +44,8 @@ impl Store {
             focus_follows_mouse: c.focus_follows_mouse,
             sidebar_width: c.sidebar_width,
             sidebar_hidden: c.sidebar_hidden,
+            sidebar_flat: c.sidebar_flat,
+            sidebar_auto_hide: c.sidebar_auto_hide,
             status_bar_top: c.status_bar_top,
             rail_order: c.rail_order,
             sidebar_view: c.sidebar_view,

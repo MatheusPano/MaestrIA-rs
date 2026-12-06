@@ -110,8 +110,14 @@ pub fn page(d: &mut SettingsDialog, _window: &mut Window, cx: &mut Context<Setti
         .child(heading("Barra de status", Some("A faixa com o resumo das sessões e o sino. O sino, a lista dele e os cartões de aviso ficam do mesmo lado que ela."), false, None, cx))
         .child(Toggle::new("bar-top", "Barra de status em cima", top, d.send(SettingsAction::SetStatusBarTop(!top))).subtitle("No topo da janela, em vez de no pé"));
     let tray_on = data.active_tray;
+    let flat = data.sidebar_flat;
+    let auto_hide = data.sidebar_auto_hide;
     let sidebar = div().flex().flex_col().mt(px(28.))
-        .child(heading("Barra lateral", Some("Atalhos no topo da lista de sessões."), false, None, cx))
+        .child(heading("Barra lateral", Some("Como a lateral fica na janela e os atalhos no topo da lista de sessões."), false, None, cx))
+        .child(Toggle::new("sidebar-flat", "Lateral no fundo da janela", flat, d.send(SettingsAction::SetSidebarFlat(!flat)))
+            .subtitle("Sem moldura nem sombra, no mesmo nível dos botões de plugins, um degrau abaixo dos painéis"))
+        .child(Toggle::new("sidebar-auto-hide", "Esconder a lateral sozinha", auto_hide, d.send(SettingsAction::SetSidebarAutoHide(!auto_hide)))
+            .subtitle("Ela fica guardada e aparece por cima dos painéis quando o mouse passa pelos botões da esquerda ou pela borda"))
         .child(Toggle::new("active-tray", "Área \"Em andamento\"", tray_on, d.send(SettingsAction::SetActiveTray(!tray_on)))
             .subtitle("As sessões em que você mandou um prompt aparecem no topo. Tirar uma de lá não fecha nem move a sessão."));
     div().flex().flex_col().child(themes).child(typography).child(cursor).child(bar).child(sidebar).into_any_element()

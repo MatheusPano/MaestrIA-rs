@@ -149,6 +149,7 @@ pub struct StripEntry {
     pub active: bool,
     pub badge: Option<String>,
     pub tooltip: Option<String>,
+    pub dim: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

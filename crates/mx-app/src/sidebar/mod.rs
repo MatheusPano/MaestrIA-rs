@@ -83,6 +83,10 @@ impl Sidebar {
         window.focus(&self.search_focus);
     }
 
+    pub fn searching(&self, window: &Window) -> bool {
+        self.search_focus.is_focused(window)
+    }
+
     fn header(&self, mx: &Mx, window: &Window, cx: &Context<Self>) -> impl IntoElement {
         div()
             .h(px(42.))
@@ -293,16 +297,13 @@ impl Render for Sidebar {
         crate::chrome::anim::slots::forget(cx.entity_id(), cx);
         let mx = Mx::get(cx).clone();
         let plugin_tab = self.host.read(cx).store.shown_plugin().and_then(|_| crate::plugin_ui::sidebar_view(cx));
-        let frame = div()
-            .size_full()
-            .flex()
-            .flex_col()
-            .bg(mx.bg_sidebar)
-            .rounded(px(RADIUS))
-            .border_1()
-            .border_color(mx.border)
-            .shadow(mx.card_shadow(12., 3.))
-            .overflow_hidden();
+        let flat = self.host.read(cx).store.prefs().sidebar_flat;
+        let frame = div().size_full().flex().flex_col().overflow_hidden();
+        let frame = if flat {
+            frame.bg(mx.canvas)
+        } else {
+            frame.bg(mx.bg_sidebar).rounded(px(RADIUS)).border_1().border_color(mx.border).shadow(mx.card_shadow(12., 3.))
+        };
         if let Some(view) = plugin_tab {
             return frame.child(view);
         }

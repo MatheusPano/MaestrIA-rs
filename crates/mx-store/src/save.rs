@@ -63,6 +63,8 @@ impl Store {
             launchers: self.launchers.clone(),
             sidebar_width: p.sidebar_width,
             sidebar_hidden: p.sidebar_hidden,
+            sidebar_flat: p.sidebar_flat,
+            sidebar_auto_hide: p.sidebar_auto_hide,
             status_bar_top: p.status_bar_top,
             rail_order: p.rail_order.clone(),
             sidebar_view: p.sidebar_view.clone(),

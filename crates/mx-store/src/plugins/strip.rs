@@ -12,6 +12,7 @@ pub struct StripItem {
     pub active: bool,
     pub badge: Option<StripBadge>,
     pub tooltip: Option<String>,
+    pub dim: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

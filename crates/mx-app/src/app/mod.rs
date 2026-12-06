@@ -12,6 +12,7 @@ pub mod menu_actions;
 pub mod menus;
 pub mod notices;
 pub mod panel_actions;
+mod peek;
 mod perf_tour;
 pub mod ports;
 pub mod restart;

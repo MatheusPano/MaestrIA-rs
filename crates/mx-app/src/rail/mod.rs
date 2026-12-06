@@ -133,7 +133,7 @@ impl Render for Rail {
         let waiting = store.waiting_sessions();
         let badge = waiting.first().map(|t| mx.status(t.status()));
         let count = waiting.len();
-        let tooltip = sessions_tooltip(current, count, &[keys::SIDEBAR.to_owned()]);
+        let tooltip = sessions_tooltip(current && !prefs.sidebar_auto_hide, count, &[keys::SIDEBAR.to_owned()]);
 
         let host = self.host.clone();
         let mut sessions = rail_button(&mx, "rail-sessions", current)
