@@ -6,6 +6,7 @@ use gpui::{
 };
 use mx_store::{Areas, DialogAsk};
 
+use super::details::DetailsDialog;
 use super::form::FormDialog;
 use super::log::LogDialog;
 use super::pick::{InputDialog, PickDialog};
@@ -83,6 +84,16 @@ impl PluginLayer {
         let close = self.closer(cx);
         let plugin = plugin.to_owned();
         self.local = Some(cx.new(|_| LogDialog::new(host, plugin, close)).into());
+        self.focus_local = true;
+        self.escape_closes_local = true;
+        cx.notify();
+    }
+
+    pub fn open_details(&mut self, plugin: &str, _window: &mut Window, cx: &mut Context<Self>) {
+        let host = self.host.clone();
+        let close = self.closer(cx);
+        let plugin = plugin.to_owned();
+        self.local = Some(cx.new(|_| DetailsDialog::new(host, plugin, close)).into());
         self.focus_local = true;
         self.escape_closes_local = true;
         cx.notify();
