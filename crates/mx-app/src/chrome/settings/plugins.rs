@@ -29,6 +29,7 @@ pub fn plugin_menu(p: &PluginRow, auto_all: bool) -> Vec<MenuEntry<PluginMenuAct
         configure = configure.subtitle(conflicts_label(p.conflicts), Tone::Yellow);
     }
     let mut items: Vec<MenuEntry<PluginMenuAction>> = vec![
+        MenuItem::new("Detalhes…", PluginMenuAction::Details).icon(icon::INFO_OUTLINE, Tone::Dim).into(),
         MenuItem::new("Reiniciar", PluginMenuAction::Restart).icon(icon::RESTART_ALT, Tone::Dim).subtitle("Relê a pasta e sobe o processo de novo", Tone::Faint).into(),
         configure.into(),
     ];
@@ -304,9 +305,16 @@ mod tests {
         p.has_origin = true;
         let l = labels(&p, true);
         let log = l.iter().position(|x| x == "Log").unwrap();
-        assert_eq!(&l[2..log], ["Atualizar pra 1.1.0", "Receber pelo catálogo", "Atualizar sozinho"]);
+        assert_eq!(&l[3..log], ["Atualizar pra 1.1.0", "Receber pelo catálogo", "Atualizar sozinho"]);
         p.busy = true;
         assert!(!labels(&p, true).iter().any(|x| x.starts_with("Atualizar pra") || x == "Receber pelo catálogo"));
+    }
+
+    #[test]
+    fn details_opens_the_menu_and_remove_closes_it() {
+        let l = labels(&row(), true);
+        assert_eq!(l.first().map(String::as_str), Some("Detalhes…"));
+        assert_eq!(l.last().map(String::as_str), Some("Remover…"));
     }
 
     #[test]

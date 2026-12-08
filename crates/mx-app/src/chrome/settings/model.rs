@@ -211,6 +211,7 @@ pub struct SettingsData {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum PluginMenuAction {
+    Details,
     Restart,
     Configure,
     Log,
