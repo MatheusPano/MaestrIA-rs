@@ -22,6 +22,7 @@ pub struct StoreOptions {
     pub home: Option<String>,
     pub platform: Platform,
     pub pid: u32,
+    pub boot_time: Option<mx_core::text::Time>,
 }
 
 impl StoreOptions {
@@ -33,6 +34,7 @@ impl StoreOptions {
             home,
             platform: Platform::current(),
             pid: std::process::id(),
+            boot_time: mx_sys::boot::boot_time(),
         }
     }
 
@@ -43,6 +45,7 @@ impl StoreOptions {
             home: home.map(str::to_owned),
             platform: Platform::current(),
             pid: std::process::id(),
+            boot_time: None,
         }
     }
 

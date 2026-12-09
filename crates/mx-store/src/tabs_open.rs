@@ -1,6 +1,6 @@
 use chrono::TimeDelta;
 use mx_claude::ClaudeLaunch;
-use mx_core::model::{ClaudeStatus, Doc, Folder, Setup, Tab, TabKind};
+use mx_core::model::{ClaudeStatus, Doc, Folder, Restored, Setup, Tab, TabKind};
 use mx_core::ports::Term;
 use mx_core::text::last_segment;
 use serde_json::json;
@@ -25,6 +25,7 @@ pub struct ClaudeSpec {
     pub feature: Option<String>,
     pub prompt: Option<String>,
     pub start: bool,
+    pub restored: Option<Restored>,
 }
 
 impl ClaudeSpec {
@@ -37,6 +38,7 @@ impl ClaudeSpec {
             feature: None,
             prompt: None,
             start: true,
+            restored: None,
         }
     }
 }
@@ -114,6 +116,7 @@ impl Store {
         let mut tab = Tab::new(&id, &spec.folder, TabKind::Claude, &spec.cwd, self.now());
         tab.custom_label = spec.label.clone();
         tab.session_id = spec.resume_id.clone();
+        tab.restored = spec.restored.clone();
         tab.feature_or_hotfix_id = self.attachable(&spec.folder, spec.feature.as_deref());
         tab.agent_name = Some(match spec.label.as_deref().filter(|l| !l.is_empty()) {
             Some(l) => l.to_owned(),
@@ -135,9 +138,10 @@ impl Store {
         } else if spec.start {
             self.launch_claude(&id, spec.resume_id, spec.prompt);
         } else {
+            let remark = spec.restored.as_ref().map_or_else(|| HIBERNATED_AT_BIRTH.to_owned(), Restored::subtitle);
             if let Some(term) = self.terms.get_mut(&id) {
                 term.park();
-                term.remark(HIBERNATED_AT_BIRTH);
+                term.remark(&remark);
             }
             self.sync_term(&id);
             if let Some(t) = self.tab_mut(&id) {

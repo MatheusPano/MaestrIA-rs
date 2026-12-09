@@ -91,6 +91,7 @@ impl Store {
             embedded: t.embedded,
             screen: self.screen_of(t),
             screens: self.screens_of(t),
+            restored: t.restored.clone(),
             activity: SessionActivity {
                 prompts: t.hooks.prompts as i64,
                 tools: t.hooks.tools as i64,

@@ -366,7 +366,7 @@ Before `onCall` is wired: `a janela ainda não está pronta` (-32002).
   "sprites": 1, "zoom": 1, "textInput": 1, "openInBackground": 1, "markdown": 1, "pasteImage": 1, "keys": 1,
   "arrows": 1, "wake": 1, "hibernate": 1, "portrait": 1, "closeSessions": 1, "modalFrom": 1, "selectable": 1,
   "rename": 1, "picture": 1, "zoomFocus": 1, "zoomPan": 1, "keyListener": 1, "tint": 1,
-  "screens": 1, "layout": 1, "terminalRead": 1, "appControl": 1, "keybindings": 1, "strip": 2, "replicate": 1, "screenFolders": 1,
+  "screens": 1, "layout": 1, "terminalRead": 1, "appControl": 1, "keybindings": 1, "strip": 2, "replicate": 1, "screenFolders": 1, "restoreCause": 1,
   "pluginId": "<id>", "pluginDir": "<dir>", "dataDir": "~/.maestria/plugin-data/<id> (absolute)",
   "permissions": ["hooks", ...], "settings": { ... resolved ... }
 }
@@ -377,7 +377,7 @@ Capability flags come from `CAPABILITIES` (`mx-plugins/src/registry/lifecycle.rs
 `zoomPan: 1` (Rust port only) means `maestria.ZoomView` accepts `panButtons` (§3.4 C.3).
 `keyListener: 1` (Rust port only) means the `maestria.KeyListener` widget (§3.4 C.3) is available.
 `tint: 1` (Rust port only) means `session.tint` exists and the session JSON carries `tint` (§2.5).
-`screens: 1` means `screen.*`, `tab.moveToScreen` and the `screen` field of the session JSON (§2.4.1, §2.5); `layout: 1` the `layout.*`/`pane.*`/`sidebar.show|toggle` methods and the layout events; `terminalRead: 1` means `terminal.read`; `appControl: 1` the `app.control` methods (§2.4.2); `keybindings: 1` means `contributes.keybindings`, `command.invoke.args` and the `super` modifier; `strip: 1` means `sidebar.strip.set|clear`, and `strip: 2` adds the `dim` field of a strip item; `replicate: 1` means a tab can be on several screens: `tab.addToScreen`, `tab.removeFromScreen`, the `screens` field of the session JSON and the `tab.screensChanged` event. `screenFolders: 1` means `screen.folders.set` and the `folders` field of `screen.list`. A plugin should feature-detect on these flags: an older Maestria omits them.
+`screens: 1` means `screen.*`, `tab.moveToScreen` and the `screen` field of the session JSON (§2.4.1, §2.5); `layout: 1` the `layout.*`/`pane.*`/`sidebar.show|toggle` methods and the layout events; `terminalRead: 1` means `terminal.read`; `appControl: 1` the `app.control` methods (§2.4.2); `keybindings: 1` means `contributes.keybindings`, `command.invoke.args` and the `super` modifier; `strip: 1` means `sidebar.strip.set|clear`, and `strip: 2` adds the `dim` field of a strip item; `replicate: 1` means a tab can be on several screens: `tab.addToScreen`, `tab.removeFromScreen`, the `screens` field of the session JSON and the `tab.screensChanged` event. `screenFolders: 1` means `screen.folders.set` and the `folders` field of `screen.list`. `restoreCause: 1` means the `restored` field of the session JSON (§2.5) and a `session.wake` that also relaunches an exited Claude tab with a session id in place (`claude --resume <id>`, no prompt). A plugin should feature-detect on these flags: an older Maestria omits them.
 The result is ignored (any value). Errors → crash `o initialize falhou: <message>`.
 Timeout message: `"initialize" ficou sem resposta por 10s` (generic: `"<method>" ficou sem resposta por <n>s`, code -32002).
 
@@ -522,11 +522,12 @@ The methods below need `app.control` (checked before the params):
   "context": {"percent": int, "tokens": int, "window": int}|null,
   "owner": "<pluginId|null>", "embedded": bool,
   "screen": "<screen id>"|null, "screens": ["<screen id>"|null],
+  "restored": {"cause": "reboot|ptyd", "at": "<ISO-8601 local>", "seenAt": "<ISO-8601 local>"|null}|null,
   "tag": "<only when owner == caller>",
   "activity": { "prompts": int, "tools": int, "touched": [path], "lastPrompt": str|null, "lastMessage": str|null }
 }
 ```
-`screens` lists every screen the tab is on, primary first, and `screen` is that primary (`null` = sessions, `"<pluginId>"` = a plugin's own screen, `"<pluginId>/<name>"` = a free screen). `context` is the Claude context-window usage (`null` when unknown). `activity` only when the caller has `hooks`. `backgroundCommands`: the tab's claude still has a Bash tool command alive (a `run_in_background` one when it is at rest). `needsYou = !done && status ∈ {waitingInput, waitingAnswer, waitingPermission}`.
+`screens` lists every screen the tab is on, primary first, and `screen` is that primary (`null` = sessions, `"<pluginId>"` = a plugin's own screen, `"<pluginId>/<name>"` = a free screen). `context` is the Claude context-window usage (`null` when unknown). `activity` only when the caller has `hooks`. `backgroundCommands`: the tab's claude still has a Bash tool command alive (a `run_in_background` one when it is at rest). `needsYou = !done && status ∈ {waitingInput, waitingAnswer, waitingPermission}`. `restored`: the app restarted and this Claude tab, alive at the last save (it had a `tabId` and was not hibernated), was neither adopted from ptyd nor run by the claude daemon in the background, so its process died while the app was away. The tab comes back parked (`hibernated: true`, `status: "ended"`, no process) instead of relaunching, and `session.wake` brings it back with `claude --resume`. `cause` is `reboot` when the machine booted (`/proc/stat` btime; Linux only) after the config was last written, `at` then being the boot; otherwise `ptyd`, `at` being the last write (`seenAt`, the config's mtime). A tab ptyd hibernated while the app was closed is a normal hibernation (no `restored`). The field is saved with the tab and stays until the conversation's next `UserPromptSubmit` or a new hibernation; `null` otherwise.
 ClaudeStatus names/labels: `unknown` `—`, `starting` `Abrindo`, `ready` `Pronto`, `working` `Pensando`,
 `tool` `Rodando`, `waitingInput` `Esperando você`, `waitingAnswer` `Pergunta`,
 `waitingPermission` `Permissão`, `idle` `Ocioso`, `ended` `Encerrada`.

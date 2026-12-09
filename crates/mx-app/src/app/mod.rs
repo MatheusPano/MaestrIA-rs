@@ -60,6 +60,9 @@ pub fn open_main_window(cx: &mut App) -> anyhow::Result<()> {
                     log::warn!("ptyd hibernation setup failed: {err}");
                 }
             }
+            if h.terms.ptyd().is_none() || h.stop_ptyd_on_quit {
+                h.store.end_sessions_on_quit();
+            }
             let rt = h.rt();
             let done = h.store.shutdown();
             rt.block_on(async move {

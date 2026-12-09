@@ -122,13 +122,9 @@ impl Store {
     }
 
     pub fn shutdown(&mut self) -> impl Future<Output = ()> + Send + 'static {
-        if self.keep_sessions {
-            self.timers.cancel(&TimerKey::Save);
-            self.write_config();
-        } else {
-            self.flush();
-        }
         self.quitting = true;
+        self.timers.cancel(&TimerKey::Save);
+        self.write_config();
         self.timers.clear();
         let mut kills = Vec::new();
         for tab in &mut self.tabs {
@@ -154,6 +150,10 @@ impl Store {
 
     pub fn keep_sessions_on_quit(&mut self) {
         self.keep_sessions = true;
+    }
+
+    pub fn end_sessions_on_quit(&mut self) {
+        self.keep_sessions = false;
     }
 
     pub fn dispose(&mut self) {

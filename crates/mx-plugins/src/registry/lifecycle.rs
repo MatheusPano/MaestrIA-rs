@@ -10,7 +10,7 @@ use crate::{BLOCKS_VERSION, PLUGIN_API};
 
 pub const MAESTRIA_VERSION: &str = env!("CARGO_PKG_VERSION");
 
-pub const CAPABILITIES: [(&str, i64, bool); 34] = [
+pub const CAPABILITIES: [(&str, i64, bool); 35] = [
     ("rfw", 2, true),
     ("floats", 1, true),
     ("input", 1, true),
@@ -45,6 +45,7 @@ pub const CAPABILITIES: [(&str, i64, bool); 34] = [
     ("strip", 2, true),
     ("replicate", 1, true),
     ("screenFolders", 1, true),
+    ("restoreCause", 1, true),
 ];
 
 pub const INITIALIZE_TIMEOUT: Duration = Duration::from_secs(10);

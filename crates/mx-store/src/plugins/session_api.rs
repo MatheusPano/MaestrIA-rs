@@ -148,11 +148,16 @@ impl Store {
 
     pub(crate) fn plugin_wake(&mut self, id: String) -> Result<bool, RpcError> {
         let id = self.known_tab(id)?;
-        if !self.tab(&id).is_some_and(|t| t.hibernated) {
-            return Ok(false);
+        let Some(t) = self.tab(&id) else { return Ok(false) };
+        if t.hibernated {
+            self.wake(&id);
+            return Ok(true);
         }
-        self.wake(&id);
-        Ok(true)
+        if t.kind == TabKind::Claude && t.exited && t.session_id.is_some() {
+            self.revive(&id);
+            return Ok(true);
+        }
+        Ok(false)
     }
 
     pub(crate) fn plugin_hibernate(&mut self, id: String) -> Result<bool, RpcError> {

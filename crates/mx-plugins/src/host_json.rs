@@ -1,4 +1,4 @@
-use mx_core::model::{ClaudeStatus, ContextUsage, FeatureOrHotfixKind, TabKind, Tint, WorktreeInfo};
+use mx_core::model::{ClaudeStatus, ContextUsage, FeatureOrHotfixKind, Restored, TabKind, Tint, WorktreeInfo};
 use serde_json::{Map, Value};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -39,6 +39,7 @@ pub struct SessionJson {
     pub embedded: bool,
     pub screen: Option<String>,
     pub screens: Vec<Option<String>>,
+    pub restored: Option<Restored>,
     pub activity: SessionActivity,
 }
 
@@ -103,6 +104,7 @@ impl SessionJson {
         m.insert("embedded".into(), Value::from(self.embedded));
         m.insert("screen".into(), opt(&self.screen));
         m.insert("screens".into(), self.screens.iter().map(opt).collect());
+        m.insert("restored".into(), self.restored.as_ref().map_or(Value::Null, Restored::to_json));
         if self.owner.as_deref() == Some(caller_id) {
             m.insert("tag".into(), opt(&self.owner_tag));
         }

@@ -209,4 +209,8 @@ impl TermFactory for TermRegistry {
     fn adopt(&self, tab_id: &str) -> Option<Box<dyn Term>> {
         self.adopt_session(tab_id).map(|s| Box::new(s) as Box<dyn Term>)
     }
+
+    fn keeps_sessions(&self) -> bool {
+        self.ptyd().is_some()
+    }
 }
