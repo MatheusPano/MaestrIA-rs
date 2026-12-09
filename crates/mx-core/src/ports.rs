@@ -135,6 +135,9 @@ pub trait TermFactory: Send + Sync {
     fn adopt(&self, _tab_id: &str) -> Option<Box<dyn Term>> {
         None
     }
+    fn keeps_sessions(&self) -> bool {
+        false
+    }
 }
 
 pub trait Notifier: Send + Sync {

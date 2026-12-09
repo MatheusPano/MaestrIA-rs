@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 use crate::json::{Obj, get_str, is_true};
 use crate::model::{
-    ClaudeStatus, ContextUsage, Doc, Folder, FollowUp, HookState, Launcher, PluginViewRef, Setup,
+    ClaudeStatus, ContextUsage, Doc, Folder, FollowUp, HookState, Launcher, PluginViewRef, Restored, Setup,
     Tint, worktree::DETACHED,
 };
 use crate::text::{Time, last_segment, short_ago};
@@ -134,6 +134,7 @@ pub struct Tab {
     pub unseen: bool,
     pub exited: bool,
     pub exit_code: Option<i32>,
+    pub restored: Option<Restored>,
 }
 
 impl Tab {
@@ -180,6 +181,7 @@ impl Tab {
             unseen: false,
             exited: false,
             exit_code: None,
+            restored: None,
         }
     }
 
@@ -300,6 +302,9 @@ impl Tab {
             return format!("Plugin · {}", view.plugin_name);
         }
         if self.hibernated {
+            if let Some(r) = &self.restored {
+                return r.subtitle();
+            }
             return "Hibernada · clique pra retomar".into();
         }
         if self.exited {
@@ -375,6 +380,9 @@ impl Tab {
         }
         if self.hibernated {
             m.insert("hibernated".into(), json!(true));
+        }
+        if let Some(r) = &self.restored {
+            m.insert("restored".into(), r.to_json());
         }
         let first = self.memberships.first();
         if first.is_some_and(|m| m.pinned) {
