@@ -40,13 +40,17 @@ fn a_shell_still_running_is_adopted_without_a_new_shell() {
 }
 
 #[test]
-fn a_session_that_is_gone_is_launched_again_under_a_new_id() {
+fn a_session_that_is_gone_waits_parked_under_a_new_id_and_wakes_with_resume() {
     let mut rig = Rig::new();
     let p = pane(&mut rig, "claude", "tabold_3");
     restore(&mut rig, vec![p]);
     assert!(rig.s.tab("tabold_3").is_none());
     let id = rig.s.tabs().first().unwrap().id.clone();
-    assert!(rig.terms.log(&id).commands[0].contains("--resume") && rig.terms.log(&id).commands[0].contains("sess-1"));
+    assert!(rig.t(&id).hibernated && rig.t(&id).restored.is_some());
+    assert!(rig.terms.log(&id).commands.is_empty());
+    rig.s.wake(&id);
+    let commands = rig.terms.log(&id).commands;
+    assert!(commands.len() == 1 && commands[0].contains("--resume") && commands[0].contains("sess-1"));
 }
 
 #[tokio::test]

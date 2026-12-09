@@ -42,9 +42,16 @@ impl Store {
     pub fn config(&self) -> Config {
         let open = self.saved_tabs();
         let index_of = |id: &str| open.iter().position(|t| t.id == id).map_or(-1, |i| i as i64);
+        let ending = self.quitting && !self.keep_sessions;
         let panes: Vec<Obj> = open
             .iter()
             .filter_map(|t| t.to_json().as_object().cloned())
+            .map(|mut pane| {
+                if ending {
+                    pane.remove("tabId");
+                }
+                pane
+            })
             .collect();
         let mut prefs = self.prefs.clone();
         if let Some(serde_json::Value::Object(m)) = self.plugins().map(mx_plugins::Plugins::to_json) {

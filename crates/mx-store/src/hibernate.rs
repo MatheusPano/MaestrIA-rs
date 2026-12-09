@@ -1,5 +1,5 @@
 use chrono::TimeDelta;
-use mx_core::model::ClaudeStatus;
+use mx_core::model::{ClaudeStatus, TabKind};
 use mx_core::text::Time;
 use serde_json::json;
 
@@ -31,7 +31,7 @@ impl Store {
         let ids = |keep: fn(&mx_core::model::Tab) -> bool| self.tabs.iter().filter(|t| keep(t)).map(|t| t.id.clone()).collect();
         Some(Away {
             claudes: ids(|t| t.can_hibernate()),
-            shells: ids(|t| t.kind == mx_core::model::TabKind::Shell && !t.exited && t.launcher_id.is_none() && t.owner.is_none()),
+            shells: ids(|t| t.kind == TabKind::Shell && !t.exited && t.launcher_id.is_none() && t.owner.is_none()),
             after: std::time::Duration::from_secs(self.prefs.hibernate_minutes as u64 * 60),
         })
     }
@@ -43,6 +43,7 @@ impl Store {
         }
         let before = t.hooks.status;
         t.hibernated = true;
+        t.restored = None;
         t.armed = false;
         t.rested_at = None;
         t.unseen = false;
@@ -92,6 +93,17 @@ impl Store {
             kill.await;
             Done::Killed { tab_id }
         });
+    }
+
+    pub fn revive(&mut self, id: &str) {
+        let Some(t) = self.tab_mut(id) else { return };
+        if t.kind != TabKind::Claude || t.hibernated || !t.exited || t.session_id.is_none() {
+            return;
+        }
+        let before = t.hooks.status;
+        t.hooks.status = ClaudeStatus::Starting;
+        self.sleep_changed(id, before);
+        self.relaunch_woken(id);
     }
 
     pub(crate) fn woken_after_kill(&mut self, id: &str) {

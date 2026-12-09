@@ -239,6 +239,7 @@ fn session(id: &str, owner: Option<&str>, tag: Option<&str>) -> SessionJson {
         embedded: false,
         screen: Some("desk/2".into()),
         screens: vec![Some("desk/2".into()), None],
+        restored: None,
         activity: SessionActivity { prompts: 1, tools: 2, touched: vec![], last_prompt: None, last_message: None },
     }
 }

@@ -2,7 +2,7 @@ use serde_json::Value;
 
 use crate::json::{Obj, get_num, get_str, is_true, strings};
 use crate::layout::{self, PaneNode};
-use crate::model::{Doc, Membership, PlanNote, Setup, SuggestedTask, Tint};
+use crate::model::{Doc, Membership, PlanNote, Restored, Setup, SuggestedTask, Tint};
 use crate::persist::config::Layout;
 use crate::text::Time;
 
@@ -51,6 +51,7 @@ pub struct PaneEntry {
     pub hotkey: Option<String>,
     pub memberships: Vec<Membership>,
     pub tab_id: Option<String>,
+    pub restored: Option<Restored>,
 }
 
 pub fn feature_or_hotfix_id_in(pane: &Obj) -> Option<String> {
@@ -100,6 +101,7 @@ impl PaneEntry {
             hotkey: owned("hotkey"),
             memberships: Membership::list_in(pane),
             tab_id: owned("tabId"),
+            restored: Restored::from_json(pane.get("restored")),
         }
     }
 

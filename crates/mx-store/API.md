@@ -4,7 +4,7 @@ The AppStore (spec 01 §3, spec 03 §1.7/§2.5, spec 04 §2.4/§4). One owner, `
 
 ## Construction and driving
 - `Store::new(StoreOptions, Ports)`; `StoreOptions::from_env()` (`MAESTRIA_HOME`, `~/.claude/projects`) or
-  `StoreOptions::at(state_dir, chat_home, home)`. `Ports { clock, terms, runner, notifier, plugins, hooks, rt }`
+  `StoreOptions::at(state_dir, chat_home, home)`; `boot_time` (from `mx_sys::boot`, `None` in `at`) dates a reboot. `Ports { clock, terms, runner, notifier, plugins, hooks, rt }`
   (mx-core port traits + a tokio `Handle`; pass the `mx_plugins::Plugins` handle as `plugins`).
 - Startup order: `new` → `load()` (config.json + layout restore, `.bak` on parse failure) →
   `attach_plugins(Plugins)` → `start()` (ticks 1/10/20 s, agents poll right away).
@@ -69,7 +69,7 @@ Group(idx of 4)} chosen_tint_of reading() last_import() matches(t) hits() has_hi
 - Readers/setup: `show_doc(Doc, DocPlace) show_plan show_message show_file follow_link open_markdown
   show_setup set_setup_selected`.
 - Groups: `save_group group_panes ungroup remove_group clear_groups rename_group open_group`.
-- Launchers: `add_launcher edit_launcher remove_launcher`. Hibernation: `hibernate wake hibernate_idle`.
+- Launchers: `add_launcher edit_launcher remove_launcher`. Hibernation: `hibernate wake revive hibernate_idle` (`revive` relaunches an exited Claude tab with a session id, no prompt). On `load()`, a Claude pane alive at the last save that nothing adopted comes back parked with `Tab.restored` (reboot when `boot_time` is newer than the config's mtime, else ptyd); quitting without keeping sessions saves no `tabId`.
 - Git: `refresh_git new_task(NewTask) remove_worktree prune_worktrees open_in_editor`.
 - History: `all_chats() chats_in(root)` (`'static` futures) `folder_at standing_of resume_chat`.
 - Search: `set_query toggle_filter toggle_filter_folder toggle_filter_feature clear_search`.

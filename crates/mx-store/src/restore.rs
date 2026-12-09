@@ -1,6 +1,7 @@
 use std::path::Path;
 
-use mx_core::model::Doc;
+use mx_core::model::{Doc, Restored};
+use mx_core::text::Time;
 use mx_core::persist::{
     Config, Layout, LoadOutcome, PaneEntry, PaneKind, TreeRestore, load, restore_tree,
 };
@@ -16,6 +17,7 @@ pub(crate) fn is_dir(path: &str) -> bool {
 
 impl Store {
     pub fn load(&mut self) -> bool {
+        self.config_seen = config_mtime(&self.opts.config_path());
         let loaded = match load(&self.opts.config_path()) {
             LoadOutcome::Loaded { config, .. } => {
                 self.apply_config(*config);
@@ -151,6 +153,20 @@ impl Store {
         Some((id.to_owned(), term))
     }
 
+    fn restored_of(&self, e: &PaneEntry) -> Option<Restored> {
+        let sid = e.session_id.as_deref()?;
+        let died = e.kind == PaneKind::Claude
+            && self.p.terms.keeps_sessions()
+            && !e.asleep()
+            && e.tab_id.is_some()
+            && self.adopting.is_none()
+            && self.background_job(sid).is_none();
+        if died {
+            return Some(Restored::judge(self.opts.boot_time, self.config_seen, self.now()));
+        }
+        e.restored.clone().filter(|_| e.asleep() || self.adopting.is_some())
+    }
+
     pub(crate) fn open_pane(&mut self, e: &PaneEntry) -> Option<String> {
         let folder = if e.loose {
             self.loose.clone()
@@ -179,15 +195,19 @@ impl Store {
                 }
                 self.new_setup(setup, &folder, Some(&cwd), feature.as_deref())
             }
-            PaneKind::Claude => self.open_claude(ClaudeSpec {
-                folder,
-                cwd: cwd.clone(),
-                label: e.label.clone(),
-                resume_id: e.session_id.clone(),
-                feature,
-                prompt: None,
-                start: !e.asleep(),
-            }),
+            PaneKind::Claude => {
+                let restored = self.restored_of(e);
+                self.open_claude(ClaudeSpec {
+                    folder,
+                    cwd: cwd.clone(),
+                    label: e.label.clone(),
+                    resume_id: e.session_id.clone(),
+                    feature,
+                    prompt: None,
+                    start: !e.asleep() && restored.is_none(),
+                    restored,
+                })
+            }
             PaneKind::Shell => {
                 let launcher = e
                     .launcher
@@ -207,4 +227,9 @@ impl Store {
         }
         Some(id)
     }
+}
+
+fn config_mtime(path: &Path) -> Option<Time> {
+    let modified = std::fs::metadata(path).ok()?.modified().ok()?;
+    Some(modified.into())
 }

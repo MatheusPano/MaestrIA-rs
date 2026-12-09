@@ -47,6 +47,9 @@ impl Store {
             t.done = false;
             save = true;
         }
+        if name == "UserPromptSubmit" && t.restored.take().is_some() {
+            save = true;
+        }
         let started_working = after.is_busy() && !before.is_busy();
         let joined = (joins_tray || (tray_on && started_working)) && t.kind == TabKind::Claude && !t.in_active_tray;
         if joined {

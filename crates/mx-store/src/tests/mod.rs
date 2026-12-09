@@ -25,6 +25,7 @@ mod plugin_tools;
 mod plugins;
 mod readers;
 mod replace_pane;
+mod restored;
 mod reorder;
 mod rested;
 mod search;

@@ -169,6 +169,7 @@ pub struct FakeTerms {
     next_pid: AtomicU32,
     live: Mutex<Vec<String>>,
     finished: Mutex<Vec<(String, i32, bool)>>,
+    pub without_daemon: std::sync::atomic::AtomicBool,
 }
 
 impl FakeTerms {
@@ -219,6 +220,10 @@ impl TermFactory for FakeTerms {
         let log = Arc::new(Mutex::new(TermLog::default()));
         self.logs.lock().unwrap().insert(tab_id.to_owned(), log.clone());
         Box::new(FakeTerm(log))
+    }
+
+    fn keeps_sessions(&self) -> bool {
+        !self.without_daemon.load(std::sync::atomic::Ordering::Relaxed)
     }
 
     fn adopt(&self, tab_id: &str) -> Option<Box<dyn Term>> {
