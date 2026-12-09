@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 pub mod agents;
+pub mod boot;
 pub mod code_workspace;
 pub mod diff;
 pub mod editor;

@@ -8,6 +8,7 @@ Funções `*_on(…, Platform, …)` existem para testar Linux/macOS em qualquer
 - `Platform { Linux, MacOs }`, `Platform::current()`.
 - `CommandRunner`, `CommandOutput` (= `ShResult`), `BoxFuture` — re-export de `mx_core::ports`.
 - `output(code, stdout, stderr) -> ShResult`.
+- `boot::boot_time() -> Option<Time>` — `btime` do `/proc/stat` (só Linux); `boot::parse_btime(stat)`.
 - `LoginShell` — runner real: `<shell> -lc "<cmd>"`, env com PATH de fallback.
 - `FakeRunner` — `respond(prefix, r)` (fixo), `respond_once(prefix, r)` (consumido, tem
   prioridade), `with_fallback(r)` (padrão: code 1), `calls() -> Vec<runner::Call{command,cwd}>`,
