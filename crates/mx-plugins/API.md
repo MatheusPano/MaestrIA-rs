@@ -15,7 +15,7 @@ MaestrIA mínima, e um plugin que pede uma mais nova é recusado ao carregar e m
 - `PluginCommand { plugin_id, id, title, target, run, send, key: Option<Chord>, icon, sidebar }`,
   `full_id()`, `short_title(plugin_name)`. `CommandTarget { Plugin, Terminal, Background, Session }`.
 - `PluginSetting { id, title, kind: SettingType, description, default, options, group }`, `resolve(saved)`;
-  `SettingType::Folders` = lista de `root`s (`[]` quando o salvo não é lista de textos).
+  `SettingType::Folders` = lista de `root`s (`[]` quando o salvo não é lista de textos); com `all` (rótulo de "todas") o valor pode ser `null` = todas, o padrão.
 - `PluginKeybinding { plugin_id, command, key: Option<Chord>, args, title, index }` (`contributes.keybindings`, mais o `key` de cada comando como `#0`):
   `binding_id()` = `<plugin>:<comando>#<n>` (n = posição no manifesto, tecla recusada também conta), `full_command()`,
   `chord_in(overrides)` (override de `prefs.shortcuts`: `""` = limpo). `PluginManifest.keybindings`, `Plugins::keybindings()`.

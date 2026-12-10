@@ -44,7 +44,7 @@ pub const CAPABILITIES: [(&str, i64, bool); 35] = [
     ("keybindings", 1, true),
     ("strip", 2, true),
     ("replicate", 1, true),
-    ("screenFolders", 1, true),
+    ("screenFolders", 2, true),
     ("restoreCause", 1, true),
 ];
 

@@ -366,6 +366,26 @@ fn a_folders_setting_resolves_to_a_list_of_roots_or_empty() {
 }
 
 #[test]
+fn a_folders_setting_with_all_defaults_to_every_folder_and_keeps_an_empty_list() {
+    let m = parse(base(json!({"contributes": {"settings": [
+        {"id": "pastas", "type": "folders", "default": ["/a"], "all": " Todas as pastas "},
+        {"id": "salas", "type": "folders", "all": ""},
+        {"id": "nome", "type": "string", "all": "Todas"}
+    ]}})))
+    .unwrap();
+    let pastas = &m.settings[0];
+    assert_eq!(pastas.all.as_deref(), Some("Todas as pastas"));
+    assert_eq!(pastas.default, Value::Null);
+    assert_eq!(pastas.resolve(None), Value::Null);
+    assert_eq!(pastas.resolve(Some(&json!([]))), json!([]));
+    assert_eq!(pastas.resolve(Some(&json!(["/b"]))), json!(["/b"]));
+    assert_eq!(pastas.resolve(Some(&json!("/b"))), Value::Null);
+    assert_eq!(m.settings[1].all, None);
+    assert_eq!(m.settings[1].resolve(None), json!([]));
+    assert_eq!(m.settings[2].all, None);
+}
+
+#[test]
 fn the_sessions_close_permission_is_known_and_labelled() {
     let m = parse(base(json!({"permissions": ["sessions.close"]}))).unwrap();
     assert!(m.allows(Permission::SessionsClose));
