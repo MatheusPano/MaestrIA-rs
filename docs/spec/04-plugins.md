@@ -92,17 +92,18 @@ Item must be an object (`cada configuração é um objeto`); duplicate id → `c
 | field | rule |
 |---|---|
 | `id` | non-empty string else `cada configuração precisa de "id"` |
-| `type` | `string` (default), `number`, `boolean`, `color`, `select`; else `a configuração "<id>" tem "type": "<t>" — vale string, number, boolean, color, select` |
+| `type` | `string` (default), `number`, `boolean`, `color`, `select`, `folders`; else `a configuração "<id>" tem "type": "<t>" — vale string, number, boolean, color, select, folders` |
 | `title` | default = id |
 | `description` | default `""` |
 | `default` | any JSON |
 | `group` | string, header shown above consecutive settings with same group |
+| `all` | `folders` only: non-blank string (trimmed), the label of "every folder". With it the value may be `null` = every folder, including ones added to the sidebar later, and `[]` means no folder; the default is always `null` (the manifest `default` is ignored). Blank or on another type → ignored |
 | `options` | list of string or `{value: string, label?: string}`; other → `a opção de "<id>" é um texto ou {"value", "label"}`; `select` with no options → `a configuração "<id>" é select e não tem "options"` |
 
 Value resolution (`resolve(saved)`): if `saved` fits the type use it; else if `default` fits use it;
-else type-empty: boolean `false`, number `0`, select first option value, string/color `""`.
+else type-empty: boolean `false`, number `0`, select first option value, string/color `""`, folders `[]`.
 "Fits": string/color → is string; number → is number; boolean → is bool; select → string equal to
-an option value. Only user-changed values are persisted (§1.6).
+an option value; folders → list of strings, or `null` when it has `all`. Only user-changed values are persisted (§1.6).
 
 #### `contributes.sidebar`
 `true`/`false`; non-bool → `"contributes.sidebar" é true ou false`; `true` without `main` →
@@ -366,7 +367,7 @@ Before `onCall` is wired: `a janela ainda não está pronta` (-32002).
   "sprites": 1, "zoom": 1, "textInput": 1, "openInBackground": 1, "markdown": 1, "pasteImage": 1, "keys": 1,
   "arrows": 1, "wake": 1, "hibernate": 1, "portrait": 1, "closeSessions": 1, "modalFrom": 1, "selectable": 1,
   "rename": 1, "picture": 1, "zoomFocus": 1, "zoomPan": 1, "keyListener": 1, "tint": 1,
-  "screens": 1, "layout": 1, "terminalRead": 1, "appControl": 1, "keybindings": 1, "strip": 2, "replicate": 1, "screenFolders": 1, "restoreCause": 1,
+  "screens": 1, "layout": 1, "terminalRead": 1, "appControl": 1, "keybindings": 1, "strip": 2, "replicate": 1, "screenFolders": 2, "restoreCause": 1,
   "pluginId": "<id>", "pluginDir": "<dir>", "dataDir": "~/.maestria/plugin-data/<id> (absolute)",
   "permissions": ["hooks", ...], "settings": { ... resolved ... }
 }
@@ -377,7 +378,7 @@ Capability flags come from `CAPABILITIES` (`mx-plugins/src/registry/lifecycle.rs
 `zoomPan: 1` (Rust port only) means `maestria.ZoomView` accepts `panButtons` (§3.4 C.3).
 `keyListener: 1` (Rust port only) means the `maestria.KeyListener` widget (§3.4 C.3) is available.
 `tint: 1` (Rust port only) means `session.tint` exists and the session JSON carries `tint` (§2.5).
-`screens: 1` means `screen.*`, `tab.moveToScreen` and the `screen` field of the session JSON (§2.4.1, §2.5); `layout: 1` the `layout.*`/`pane.*`/`sidebar.show|toggle` methods and the layout events; `terminalRead: 1` means `terminal.read`; `appControl: 1` the `app.control` methods (§2.4.2); `keybindings: 1` means `contributes.keybindings`, `command.invoke.args` and the `super` modifier; `strip: 1` means `sidebar.strip.set|clear`, and `strip: 2` adds the `dim` field of a strip item; `replicate: 1` means a tab can be on several screens: `tab.addToScreen`, `tab.removeFromScreen`, the `screens` field of the session JSON and the `tab.screensChanged` event. `screenFolders: 1` means `screen.folders.set` and the `folders` field of `screen.list`. `restoreCause: 1` means the `restored` field of the session JSON (§2.5) and a `session.wake` that also relaunches an exited Claude tab with a session id in place (`claude --resume <id>`, no prompt). A plugin should feature-detect on these flags: an older Maestria omits them.
+`screens: 1` means `screen.*`, `tab.moveToScreen` and the `screen` field of the session JSON (§2.4.1, §2.5); `layout: 1` the `layout.*`/`pane.*`/`sidebar.show|toggle` methods and the layout events; `terminalRead: 1` means `terminal.read`; `appControl: 1` the `app.control` methods (§2.4.2); `keybindings: 1` means `contributes.keybindings`, `command.invoke.args` and the `super` modifier; `strip: 1` means `sidebar.strip.set|clear`, and `strip: 2` adds the `dim` field of a strip item; `replicate: 1` means a tab can be on several screens: `tab.addToScreen`, `tab.removeFromScreen`, the `screens` field of the session JSON and the `tab.screensChanged` event. `screenFolders: 1` means `screen.folders.set` and the `folders` field of `screen.list`, and `screenFolders: 2` adds the `all` field of a `folders` setting (§1.1 `contributes.settings[]`). `restoreCause: 1` means the `restored` field of the session JSON (§2.5) and a `session.wake` that also relaunches an exited Claude tab with a session id in place (`claude --resume <id>`, no prompt). A plugin should feature-detect on these flags: an older Maestria omits them.
 The result is ignored (any value). Errors → crash `o initialize falhou: <message>`.
 Timeout message: `"initialize" ficou sem resposta por 10s` (generic: `"<method>" ficou sem resposta por <n>s`, code -32002).
 
@@ -1681,7 +1682,12 @@ title + description, control by type (boolean switch; select dropdown; number te
 numbers (invalid → red, not saved); string text; color: 6 presets
 `#4FC1FF #89D185 #F48771 #CCA700 #C586C0 #9DA5B4`, sample `Aa log`, hex field hint `Do tema`,
 valid = empty, `#RRGGBB`/`#AARRGGBB`, or one of `red green yellow accent purple faint dim`),
-reset button `Voltar ao padrão` when value != default. Group headers. Then section `Atalhos` listing
+reset button `Voltar ao padrão` when value != default. `folders`: a 200px button with the picked
+folder names (`a, b e mais N`; none → `Nenhuma`; no sidebar folders → `Nenhuma pasta na lateral`, disabled;
+`null` with `all` → the `all` label) opening a picker: filter, checkboxes, `Todas`/`Nenhuma` on the
+filtered rows, `Cancelar`/`Pronto`. With `all`, a first row `<all>` / `inclusive as que entrarem na lateral depois`
+ticks every folder (rows faded, `Todas`/`Nenhuma` hidden; unticking a row leaves the others picked);
+`Pronto` then saves `null` (removes the saved value), else the list, `[]` included. Group headers. Then section `Atalhos` listing
 commands with keys; a key taken by the app keymap is struck through with
 `Já é "<app action label>" no app — este comando fica sem tecla`. Footer `Vale na hora`, `Pronto`.
 Every change saves immediately and sends `settings.changed`.

@@ -44,6 +44,7 @@ pub struct PluginSetting {
     pub default: Value,
     pub options: Vec<SettingOption>,
     pub group: Option<String>,
+    pub all: Option<String>,
 }
 
 impl PluginSetting {
@@ -88,11 +89,19 @@ impl PluginSetting {
                 "a configuração \"{id}\" é select e não tem \"options\""
             )));
         }
+        let all = j
+            .get("all")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| kind == SettingType::Folders && !s.is_empty())
+            .map(str::to_owned);
+        let default = if all.is_some() { Value::Null } else { j.get("default").cloned().unwrap_or(Value::Null) };
         Ok(PluginSetting {
             title: j.get("title").and_then(Value::as_str).unwrap_or(&id).to_owned(),
             description: j.get("description").and_then(Value::as_str).unwrap_or("").to_owned(),
-            default: j.get("default").cloned().unwrap_or(Value::Null),
+            default,
             group: j.get("group").and_then(Value::as_str).map(str::to_owned),
+            all,
             id,
             kind,
             options,
@@ -105,7 +114,9 @@ impl PluginSetting {
             SettingType::Number => v.is_number(),
             SettingType::Boolean => v.is_boolean(),
             SettingType::Select => v.as_str().is_some_and(|s| self.options.iter().any(|o| o.value == s)),
-            SettingType::Folders => v.as_array().is_some_and(|items| items.iter().all(Value::is_string)),
+            SettingType::Folders => {
+                (v.is_null() && self.all.is_some()) || v.as_array().is_some_and(|items| items.iter().all(Value::is_string))
+            }
         }
     }
 

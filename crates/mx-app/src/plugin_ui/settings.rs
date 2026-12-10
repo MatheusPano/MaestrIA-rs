@@ -11,7 +11,7 @@ use super::widgets::{Close, barrier, card, chip, text_button, title};
 use crate::app::host::{StoreHost, update_store};
 use crate::chrome::dialog::frame::BARRIER;
 use crate::chrome::style::{hsla, theme};
-use super::folder_picker::{FolderPicker, Pick, button_text};
+use super::folder_picker::{Answer, Choice, FolderPicker, Pick, button_text};
 use crate::chrome::icon::{self, icon};
 use crate::chrome::widgets::{MxSwitch, TextField, TextFieldEvent, wide_tip};
 
@@ -199,7 +199,8 @@ impl SettingsDialog {
         let t = theme(cx);
         let folders = self.sidebar_folders(cx);
         let picked = picked_roots(value);
-        let (text, faint) = button_text(&folders, &picked);
+        let every = s.all.as_deref().filter(|_| value.is_null());
+        let (text, faint) = button_text(&folders, &picked, every);
         let enabled = !folders.is_empty();
         let setting = s.clone();
         let mut b = div()
@@ -241,21 +242,20 @@ impl SettingsDialog {
         let folders = self.sidebar_folders(cx);
         let me = cx.weak_entity();
         let setting = s.clone();
-        let done: super::folder_picker::Done = std::rc::Rc::new(move |result: Option<Vec<String>>, _, cx: &mut gpui::App| {
+        let done: super::folder_picker::Done = std::rc::Rc::new(move |result: Option<Answer>, _, cx: &mut gpui::App| {
             let setting = setting.clone();
             me.update(cx, |d, cx| {
                 d.picker = None;
-                if let Some(roots) = result {
-                    let next = Value::Array(roots.into_iter().map(Value::String).collect());
-                    let stored = (next != setting.resolve(None)).then_some(next);
-                    d.save(&setting.id, stored, cx);
+                if let Some(answer) = result {
+                    d.save(&setting.id, folders_to_save(&setting, answer), cx);
                 }
                 cx.notify();
             })
             .ok();
         });
         let title = s.title.clone();
-        self.picker = Some(cx.new(|cx| FolderPicker::new(title, folders, picked_roots(&value), done, window, cx)));
+        let choice = Choice { picked: picked_roots(&value), all: s.all.clone(), every: value.is_null() };
+        self.picker = Some(cx.new(|cx| FolderPicker::new(title, folders, choice, done, window, cx)));
         cx.notify();
     }
 
@@ -350,6 +350,14 @@ impl Render for SettingsDialog {
     }
 }
 
+fn folders_to_save(s: &PluginSetting, answer: Answer) -> Option<Value> {
+    let next = match answer {
+        Answer::Every => Value::Null,
+        Answer::Roots(roots) => Value::Array(roots.into_iter().map(Value::String).collect()),
+    };
+    (next != s.resolve(None)).then_some(next)
+}
+
 fn picked_roots(value: &Value) -> Vec<String> {
     value.as_array().map(|a| a.iter().filter_map(Value::as_str).map(str::to_owned).collect()).unwrap_or_default()
 }
@@ -389,6 +397,27 @@ mod tests {
         assert!(color_ok("accent"));
         assert!(!color_ok("#4FC1F"));
         assert!(!color_ok("azul"));
+    }
+
+    fn folders(extra: Value) -> PluginSetting {
+        let mut j = serde_json::json!({"id": "pastas", "type": "folders"});
+        j.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        PluginSetting::parse(j.as_object().unwrap()).unwrap()
+    }
+
+    #[test]
+    fn every_folder_saves_nothing_and_an_empty_list_is_kept_when_the_setting_has_all() {
+        let s = folders(serde_json::json!({"all": "Todas as pastas"}));
+        assert_eq!(folders_to_save(&s, Answer::Every), None);
+        assert_eq!(folders_to_save(&s, Answer::Roots(vec![])), Some(serde_json::json!([])));
+        assert_eq!(folders_to_save(&s, Answer::Roots(vec!["/a".into()])), Some(serde_json::json!(["/a"])));
+    }
+
+    #[test]
+    fn without_all_an_empty_list_is_the_default_and_saves_nothing() {
+        let s = folders(serde_json::json!({}));
+        assert_eq!(folders_to_save(&s, Answer::Roots(vec![])), None);
+        assert_eq!(folders_to_save(&s, Answer::Roots(vec!["/a".into()])), Some(serde_json::json!(["/a"])));
     }
 
     #[test]

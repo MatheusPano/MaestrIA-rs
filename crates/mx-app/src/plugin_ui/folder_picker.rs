@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use gpui::{
     App, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement, Render,
-    SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div, px, rgba,
+    SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div, prelude::FluentBuilder, px, rgba,
 };
 
 use super::widgets::text_button;
@@ -16,7 +16,15 @@ pub struct Pick {
     pub name: String,
 }
 
-pub type Done = Rc<dyn Fn(Option<Vec<String>>, &mut Window, &mut App)>;
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Answer {
+    Every,
+    Roots(Vec<String>),
+}
+
+pub type Done = Rc<dyn Fn(Option<Answer>, &mut Window, &mut App)>;
+
+pub const EVERY_HINT: &str = "inclusive as que entrarem na lateral depois";
 
 pub fn summary(names: &[String]) -> String {
     match names.len() {
@@ -30,9 +38,12 @@ pub fn shown_names(folders: &[Pick], picked: &[String]) -> Vec<String> {
     picked.iter().filter_map(|r| folders.iter().find(|f| &f.root == r).map(|f| f.name.clone())).collect()
 }
 
-pub fn button_text(folders: &[Pick], picked: &[String]) -> (String, bool) {
+pub fn button_text(folders: &[Pick], picked: &[String], every: Option<&str>) -> (String, bool) {
     if folders.is_empty() {
         return ("Nenhuma pasta na lateral".into(), true);
+    }
+    if let Some(label) = every {
+        return (label.to_owned(), false);
     }
     let names = shown_names(folders, picked);
     (summary(&names), names.is_empty())
@@ -71,13 +82,21 @@ pub struct FolderPicker {
     title: String,
     folders: Vec<Pick>,
     picked: Vec<String>,
+    all: Option<String>,
+    every: bool,
     query: Entity<TextField>,
     done: Done,
     _sub: Subscription,
 }
 
+pub struct Choice {
+    pub picked: Vec<String>,
+    pub all: Option<String>,
+    pub every: bool,
+}
+
 impl FolderPicker {
-    pub fn new(title: String, folders: Vec<Pick>, picked: Vec<String>, done: Done, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(title: String, folders: Vec<Pick>, choice: Choice, done: Done, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let query = cx.new(|cx| TextField::new(cx).hint("Filtrar pastas").filled().selector("folders-filter"));
         let sub = cx.subscribe(&query, |_, _, ev: &TextFieldEvent, cx| {
             if matches!(ev, TextFieldEvent::Changed(_)) {
@@ -85,7 +104,9 @@ impl FolderPicker {
             }
         });
         query.read(cx).focus(window);
-        FolderPicker { title, folders, picked, query, done, _sub: sub }
+        let Choice { picked, all, every } = choice;
+        let every = every && all.is_some();
+        FolderPicker { title, folders, picked, all, every, query, done, _sub: sub }
     }
 
     fn shown_roots(&self, cx: &App) -> Vec<String> {
@@ -93,6 +114,10 @@ impl FolderPicker {
     }
 
     fn toggle(&mut self, root: &str, cx: &mut Context<Self>) {
+        if self.every {
+            self.every = false;
+            self.picked = self.folders.iter().map(|f| f.root.clone()).collect();
+        }
         match self.picked.iter().position(|r| r == root) {
             Some(i) => {
                 self.picked.remove(i);
@@ -102,13 +127,54 @@ impl FolderPicker {
         cx.notify();
     }
 
-    fn finish(&self, result: Option<Vec<String>>, window: &mut Window, cx: &mut App) {
+    fn answer(&self) -> Answer {
+        if self.every { Answer::Every } else { Answer::Roots(ordered_result(&self.folders, &self.picked)) }
+    }
+
+    fn every_row(&self, label: &str, cx: &mut Context<Self>) -> gpui::AnyElement {
+        let t = theme(cx);
+        let (glyph, color) = if self.every { (icon::CHECK_BOX, hsla(t.accent)) } else { (icon::CHECK_BOX_OUTLINE_BLANK, hsla(t.fg_dim)) };
+        let on = self.every;
+        div()
+            .px(px(6.))
+            .pb(px(6.))
+            .child(
+                div()
+                    .id("folders-every")
+                    .debug_selector(move || format!("folders-every:{on}"))
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .px(px(8.))
+                    .py(px(4.))
+                    .rounded(px(6.))
+                    .cursor_pointer()
+                    .hover(|s| s.bg(hsla(t.bg_hover)))
+                    .on_click(cx.listener(|p, _, _, cx| {
+                        p.every = !p.every;
+                        cx.notify();
+                    }))
+                    .child(icon(glyph, 18., color))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .flex_col()
+                            .child(div().text_size(px(12.5)).font_weight(FontWeight::MEDIUM).text_color(hsla(t.fg)).child(label.to_owned()))
+                            .child(div().text_size(px(10.5)).text_color(hsla(t.fg_faint)).child(EVERY_HINT)),
+                    ),
+            )
+            .into_any_element()
+    }
+
+    fn finish(&self, result: Option<Answer>, window: &mut Window, cx: &mut App) {
         (self.done)(result, window, cx)
     }
 
     fn row(&self, f: &Pick, cx: &mut Context<Self>) -> gpui::AnyElement {
         let t = theme(cx);
-        let on = self.picked.contains(&f.root);
+        let on = self.every || self.picked.contains(&f.root);
         let (glyph, color) = if on { (icon::CHECK_BOX, hsla(t.accent)) } else { (icon::CHECK_BOX_OUTLINE_BLANK, hsla(t.fg_dim)) };
         let root = f.root.clone();
         let name = f.name.clone();
@@ -123,6 +189,7 @@ impl FolderPicker {
             .rounded(px(6.))
             .cursor_pointer()
             .hover(|s| s.bg(hsla(t.bg_hover)))
+            .when(self.every, |d| d.opacity(0.55))
             .on_click(cx.listener(move |p, _, _, cx| p.toggle(&root, cx)))
             .child(icon(glyph, 18., color))
             .child(
@@ -145,7 +212,7 @@ impl Render for FolderPicker {
         let shown: Vec<Pick> = filter(&query, &self.folders).into_iter().cloned().collect();
         let roots: Vec<String> = shown.iter().map(|f| f.root.clone()).collect();
         let all = !roots.is_empty() && roots.iter().all(|r| self.picked.contains(r));
-        let count = self.folders.iter().filter(|f| self.picked.contains(&f.root)).count();
+        let count = if self.every { self.folders.len() } else { self.folders.iter().filter(|f| self.picked.contains(&f.root)).count() };
         let me = cx.weak_entity();
         let toggle_label = if all { "Nenhuma" } else { "Todas" };
         let mut toggle = div()
@@ -157,7 +224,7 @@ impl Render for FolderPicker {
             .text_size(px(12.))
             .text_color(if roots.is_empty() { hsla(t.fg_faint) } else { hsla(t.accent) })
             .child(toggle_label);
-        if !roots.is_empty() {
+        if !roots.is_empty() && !self.every {
             let me = me.clone();
             toggle = toggle.cursor_pointer().hover(|s| s.bg(hsla(t.bg_hover))).on_click(move |_, _, cx| {
                 me.update(cx, |p, cx| {
@@ -185,7 +252,7 @@ impl Render for FolderPicker {
                     .text_color(hsla(t.fg_faint))
                     .child(format!("{count} de {}", self.folders.len())),
             )
-            .child(toggle);
+            .when(!self.every, |d| d.child(toggle));
         let filter_row = div()
             .px(px(12.))
             .pt(px(4.))
@@ -208,6 +275,7 @@ impl Render for FolderPicker {
             let rows: Vec<_> = shown.iter().map(|f| self.row(f, cx)).collect();
             div().id("folders-list").max_h(px(380.)).overflow_y_scroll().px(px(6.)).flex().flex_col().children(rows)
         };
+        let every_row = self.all.clone().map(|label| self.every_row(&label, cx));
         let (cancel_me, done_me) = (me.clone(), me);
         let footer = div()
             .flex()
@@ -226,7 +294,7 @@ impl Render for FolderPicker {
                 if let Some(p) = done_me.upgrade() {
                     let (done, result) = {
                         let p = p.read(cx);
-                        (p.done.clone(), ordered_result(&p.folders, &p.picked))
+                        (p.done.clone(), p.answer())
                     };
                     done(Some(result), w, cx);
                 }
@@ -260,6 +328,7 @@ impl Render for FolderPicker {
                     .overflow_hidden()
                     .on_click(|_, _, cx| cx.stop_propagation())
                     .child(header)
+                    .children(every_row)
                     .child(filter_row)
                     .child(list)
                     .child(footer),
@@ -289,9 +358,15 @@ mod tests {
 
     #[test]
     fn the_button_shows_only_picked_folders_still_in_the_sidebar() {
-        assert_eq!(button_text(&sidebar(), &s(&["/r/api", "/gone"])), ("api".into(), false));
-        assert_eq!(button_text(&sidebar(), &s(&["/gone"])), ("Nenhuma".into(), true));
-        assert_eq!(button_text(&[], &[]), ("Nenhuma pasta na lateral".into(), true));
+        assert_eq!(button_text(&sidebar(), &s(&["/r/api", "/gone"]), None), ("api".into(), false));
+        assert_eq!(button_text(&sidebar(), &s(&["/gone"]), None), ("Nenhuma".into(), true));
+        assert_eq!(button_text(&[], &[], None), ("Nenhuma pasta na lateral".into(), true));
+    }
+
+    #[test]
+    fn the_button_names_the_all_label_when_the_setting_means_every_folder() {
+        assert_eq!(button_text(&sidebar(), &[], Some("Todas as pastas")), ("Todas as pastas".into(), false));
+        assert_eq!(button_text(&[], &[], Some("Todas as pastas")), ("Nenhuma pasta na lateral".into(), true));
     }
 
     #[test]
@@ -333,16 +408,26 @@ mod view_tests {
         }
     }
 
-    type Answers = Rc<RefCell<Vec<Option<Vec<String>>>>>;
+    type Answers = Rc<RefCell<Vec<Option<Answer>>>>;
 
     fn open<'a>(cx: &'a mut TestAppContext, picked: &[&str]) -> (Answers, &'a mut VisualTestContext) {
+        open_with(cx, picked, None, false)
+    }
+
+    fn roots(v: &[&str]) -> Option<Answer> {
+        Some(Answer::Roots(v.iter().map(|s| (*s).to_owned()).collect()))
+    }
+
+    fn open_with<'a>(cx: &'a mut TestAppContext, picked: &[&str], all: Option<&str>, every: bool) -> (Answers, &'a mut VisualTestContext) {
+        let all = all.map(str::to_owned);
         let answers: Answers = Rc::default();
         let a = answers.clone();
         let picked: Vec<String> = picked.iter().map(|s| (*s).to_owned()).collect();
         let (_, vcx) = cx.add_window_view(move |window, cx| {
             let done: Done = Rc::new(move |r, _, _| a.borrow_mut().push(r));
             let folders = vec![Pick { root: "/r/app".into(), name: "app".into() }, Pick { root: "/r/api".into(), name: "api".into() }];
-            Host(Some(cx.new(|cx| FolderPicker::new("Pastas".into(), folders, picked, done, window, cx))))
+            let choice = Choice { picked, all, every };
+            Host(Some(cx.new(|cx| FolderPicker::new("Pastas".into(), folders, choice, done, window, cx))))
         });
         vcx.run_until_parked();
         (answers, vcx)
@@ -359,7 +444,7 @@ mod view_tests {
         let (answers, vcx) = open(cx, &[]);
         tap(vcx, "folder:api");
         tap(vcx, "folders-done");
-        assert_eq!(answers.borrow().as_slice(), &[Some(vec!["/r/api".to_owned()])]);
+        assert_eq!(answers.borrow().as_slice(), &[roots(&["/r/api"])]);
     }
 
     #[gpui::test]
@@ -379,6 +464,47 @@ mod view_tests {
         assert!(vcx.debug_bounds("folders-count:0").is_some());
         tap(vcx, "folders-all:Todas");
         tap(vcx, "folders-done");
-        assert_eq!(answers.borrow().as_slice(), &[Some(vec!["/r/app".to_owned(), "/r/api".to_owned()])]);
+        assert_eq!(answers.borrow().as_slice(), &[roots(&["/r/app", "/r/api"])]);
+    }
+
+    #[gpui::test]
+    fn without_an_all_label_there_is_no_every_row(cx: &mut TestAppContext) {
+        let (_, vcx) = open(cx, &[]);
+        assert!(vcx.debug_bounds("folders-every:false").is_none());
+    }
+
+    #[gpui::test]
+    fn opened_on_every_folder_pronto_keeps_every_folder(cx: &mut TestAppContext) {
+        let (answers, vcx) = open_with(cx, &[], Some("Todas as pastas"), true);
+        assert!(vcx.debug_bounds("folders-count:2").is_some());
+        assert!(vcx.debug_bounds("folders-all:Todas").is_none());
+        tap(vcx, "folders-done");
+        assert_eq!(answers.borrow().as_slice(), &[Some(Answer::Every)]);
+    }
+
+    #[gpui::test]
+    fn unticking_every_folder_with_nothing_picked_answers_an_empty_list(cx: &mut TestAppContext) {
+        let (answers, vcx) = open_with(cx, &[], Some("Todas as pastas"), true);
+        tap(vcx, "folders-every:true");
+        assert!(vcx.debug_bounds("folders-count:0").is_some());
+        tap(vcx, "folders-done");
+        assert_eq!(answers.borrow().as_slice(), &[roots(&[])]);
+    }
+
+    #[gpui::test]
+    fn unticking_one_folder_while_every_folder_keeps_the_others(cx: &mut TestAppContext) {
+        let (answers, vcx) = open_with(cx, &[], Some("Todas as pastas"), true);
+        tap(vcx, "folder:app");
+        assert!(vcx.debug_bounds("folders-every:false").is_some());
+        tap(vcx, "folders-done");
+        assert_eq!(answers.borrow().as_slice(), &[roots(&["/r/api"])]);
+    }
+
+    #[gpui::test]
+    fn ticking_every_folder_answers_every(cx: &mut TestAppContext) {
+        let (answers, vcx) = open_with(cx, &["/r/api"], Some("Todas as pastas"), false);
+        tap(vcx, "folders-every:false");
+        tap(vcx, "folders-done");
+        assert_eq!(answers.borrow().as_slice(), &[Some(Answer::Every)]);
     }
 }
