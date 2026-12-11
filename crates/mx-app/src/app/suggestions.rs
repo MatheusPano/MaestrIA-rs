@@ -140,15 +140,21 @@ impl Render for SuggestionDialog {
         }
         let me = cx.entity().downgrade();
         let go = |choice: SuggestionChoice| cb(me.clone(), move |this: &mut SuggestionDialog, w, cx| this.choose(choice, w, cx));
-        let actions: Vec<AnyElement> = vec![
+        // A folder that is not a git repo cannot get a worktree: hide that action
+        // instead of greying it out, and make the local start the primary one.
+        let local_kind = if self.can_branch { ButtonKind::Text } else { ButtonKind::Primary };
+        let mut actions: Vec<AnyElement> = vec![
             Button::new("suggestion-dismiss", "descartar", ButtonKind::Text).on_click(go(SuggestionChoice::Dismiss)).into_any_element(),
             Button::new("suggestion-here", "fazer aqui", ButtonKind::Text).on_click(go(SuggestionChoice::Here)).into_any_element(),
-            Button::new("suggestion-local", "iniciar localmente", ButtonKind::Text).on_click(go(SuggestionChoice::Local)).into_any_element(),
-            Button::new("suggestion-worktree", "iniciar com worktree", ButtonKind::Primary)
-                .disabled(!self.can_branch)
-                .on_click(go(SuggestionChoice::Worktree))
-                .into_any_element(),
+            Button::new("suggestion-local", "iniciar localmente", local_kind).on_click(go(SuggestionChoice::Local)).into_any_element(),
         ];
+        if self.can_branch {
+            actions.push(
+                Button::new("suggestion-worktree", "iniciar com worktree", ButtonKind::Primary)
+                    .on_click(go(SuggestionChoice::Worktree))
+                    .into_any_element(),
+            );
+        }
         let generation = self.generation;
         alert("Tarefa sugerida", Some(560.), body, actions, Rc::new(move |_, cx| ui::close_if(generation, cx)), cx)
     }
