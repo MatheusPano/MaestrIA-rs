@@ -186,7 +186,7 @@ impl PaneArea {
         cx: &Context<Self>,
     ) -> AnyElement {
         let store = &self.host.read(cx).store;
-        let can_branch = !tab.loose;
+        let can_branch = store.can_branch(&tab.id);
         let taker = store.suggestion_taker_label();
         let via_plugin = taker.is_some() && store.prefs().suggestions_to_plugin;
         let taker_name = taker.as_ref().map(|(name, _)| name.clone());

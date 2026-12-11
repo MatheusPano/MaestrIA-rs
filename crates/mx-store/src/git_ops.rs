@@ -28,6 +28,7 @@ pub struct NewTask {
     pub prompt: Option<String>,
     pub select: bool,
     pub reply: Option<u64>,
+    pub suggestion: Option<(String, String)>,
 }
 
 impl Store {
@@ -113,12 +114,18 @@ impl Store {
     }
 
     pub(crate) fn worktree_added(&mut self, task: NewTask, outcome: GitOutcome) {
-        self.show_banner_with(&outcome.message, !outcome.ok);
-        let folder = self.folder_or_loose(&task.folder_root);
-        let Some(folder) = folder.filter(|_| outcome.ok) else {
+        let folder = self.folder_or_loose(&task.folder_root).filter(|_| outcome.ok);
+        match (&task.suggestion, &folder) {
+            (Some((tab, id)), None) => self.suggestion_start_failed(tab, id, &task.folder_root, &outcome.message),
+            _ => self.show_banner_with(&outcome.message, !outcome.ok),
+        }
+        let Some(folder) = folder else {
             self.answer_created(task.reply, None);
             return;
         };
+        if let Some((tab, id)) = &task.suggestion {
+            self.suggestion_started(tab, id);
+        }
         self.muting_undo(|s| s.open_task(task, folder, outcome));
     }
 

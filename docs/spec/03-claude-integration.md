@@ -480,7 +480,12 @@ missing name). Known tools always return a JSON-RPC **result** (tool errors are 
   submit `prompt ?? task.prompt` into the pty); `startSuggestionHere(tab, task, prompt?, label?)` (settle started,
   open a new Claude tab in the same cwd with `label ?? title-or-none` and the prompt, select it);
   worktree → new-task dialog with `prompt: task.prompt`, heading `Nova task: <title>` (when title non-empty), and
-  `startedSuggestion` only if a tab was opened. Before acting, if the task is no longer in the list → banner
+  `startedSuggestion` only if a tab was opened. If the worktree fails, the suggestion stays pending and a sticky
+  banner says `Não deu para iniciar “<title>” com worktree: <reason>. A sugestão continua no cartão.` (reason
+  `<root> não é um repositório git` for git's "not a git repository"). A folder the git refresh found not to be a
+  repo (`worktrees[root] == []`) or a loose tab cannot branch: the card offers `iniciar localmente` instead, and a
+  worktree start is refused up front with `<root> não é um repositório git, então não dá para criar worktree. Use
+  “iniciar localmente”.` Before acting, if the task is no longer in the list → banner
   `a sessão retirou essa sugestão enquanto o cartão estava aberto`.
 - Tracker plugin path (`suggestionsToPlugin` persisted as top-level config `suggestionsToPlugin: true`): any
   non-dismiss choice calls `plugins.offerSuggestion(plugin, {suggestion:{id,title,tldr,prompt}, choice: <worktree|local|here>,

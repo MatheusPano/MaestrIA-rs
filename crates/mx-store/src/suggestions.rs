@@ -134,6 +134,56 @@ impl Store {
         Some(id)
     }
 
+    pub fn can_branch(&self, tab: &str) -> bool {
+        self.tab(tab).is_some_and(|t| !t.loose && !self.known_not_a_repo(&t.folder_root))
+    }
+
+    fn known_not_a_repo(&self, root: &str) -> bool {
+        self.worktrees.get(root).is_some_and(Vec::is_empty)
+    }
+
+    pub fn start_suggestion_worktree(&mut self, tab: &str, task: &str, mut job: NewTask) -> bool {
+        if self.pending_suggestion(tab, task).is_none() {
+            return false;
+        }
+        if self.refuse_worktree(&job.folder_root) {
+            return false;
+        }
+        job.suggestion = Some((tab.to_owned(), task.to_owned()));
+        self.new_task(job);
+        true
+    }
+
+    fn refuse_worktree(&mut self, root: &str) -> bool {
+        if !self.known_not_a_repo(root) {
+            return false;
+        }
+        self.show_banner_sticky(&format!(
+            "{root} não é um repositório git, então não dá para criar worktree. Use “iniciar localmente”."
+        ));
+        true
+    }
+
+    pub(crate) fn suggestion_started(&mut self, tab: &str, task: &str) {
+        if self.pending_suggestion(tab, task).is_some() {
+            self.settle_suggestion(tab, task, SuggestionEnd::Started);
+        }
+    }
+
+    pub(crate) fn suggestion_start_failed(&mut self, tab: &str, task: &str, root: &str, message: &str) {
+        let Some(title) = self.pending_suggestion(tab, task).map(|s| s.title.clone()) else {
+            self.show_banner_sticky(message);
+            return;
+        };
+        let reason = if message.contains("not a git repository") {
+            format!("{root} não é um repositório git")
+        } else {
+            message.trim().trim_end_matches('.').to_owned()
+        };
+        let what = if title.is_empty() { "a tarefa sugerida".to_owned() } else { format!("“{title}”") };
+        self.show_banner_sticky(&format!("Não deu para iniciar {what} com worktree: {reason}. A sugestão continua no cartão."));
+    }
+
     pub fn track_suggestion(&mut self, task: &str, plugin: &str, tab: &str, choice: SuggestionChoice) {
         self.tracking.insert(
             task.to_owned(),
@@ -187,6 +237,9 @@ impl Store {
             SuggestionChoice::Worktree => {
                 let Some(t) = self.tab(&tr.tab_id) else { return answer(reply, None) };
                 let (root, feature) = (t.folder_root.clone(), t.feature_or_hotfix_id.clone());
+                if self.refuse_worktree(&root) {
+                    return answer(reply, None);
+                }
                 let reply_id = reply.map(|r| self.park_reply(r));
                 let job = NewTask {
                     folder_root: root,
@@ -199,8 +252,7 @@ impl Store {
                     reply: reply_id,
                     ..NewTask::default()
                 };
-                self.new_task(job);
-                self.settle_suggestion(&tr.tab_id, task, SuggestionEnd::Started);
+                self.start_suggestion_worktree(&tr.tab_id, task, job);
             }
             SuggestionChoice::Dismiss => {
                 self.dismiss_suggestion(&tr.tab_id, task);
