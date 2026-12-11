@@ -132,3 +132,69 @@ async fn the_mcp_sink_reaches_the_store_through_the_channel() {
     assert!(call.await.unwrap().is_some());
     assert_eq!(rig.t("implementa").hooks.suggestions.len(), 1);
 }
+
+fn worktree_job() -> crate::NewTask {
+    crate::NewTask {
+        folder_root: "/repo".into(),
+        task_id: "T1".into(),
+        branch_pattern: "feature/{id}".into(),
+        dir_pattern: "{id}".into(),
+        prompt: Some("faz x".into()),
+        select: true,
+        ..Default::default()
+    }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_failed_worktree_start_keeps_the_suggestion_and_says_why() {
+    let runner = mx_sys::FakeRunner::new();
+    let not_a_repo = "fatal: not a git repository (or any of the parent directories): .git";
+    runner.respond("git worktree add", mx_sys::output(128, "", not_a_repo));
+    let mut rig = Rig::with_runner(runner);
+    rig.s1();
+    rig.panel("implementa");
+    let id = ask(&mut rig, "Converter SQL");
+    let tabs = rig.s.tabs().len();
+    assert!(rig.s.start_suggestion_worktree("implementa", &id, worktree_job()));
+    rig.s.settle().await;
+    assert!(rig.s.pending_suggestion("implementa", &id).is_some());
+    assert_eq!(rig.s.settled_as(&id), None);
+    assert_eq!(rig.s.tabs().len(), tabs);
+    assert_eq!(
+        rig.s.banner(),
+        Some("Não deu para iniciar “Converter SQL” com worktree: /repo não é um repositório git. A sugestão continua no cartão.")
+    );
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_worktree_start_settles_once_the_session_opens() {
+    let runner = mx_sys::FakeRunner::new();
+    runner.respond("git worktree add", mx_sys::output(0, "", ""));
+    let mut rig = Rig::with_runner(runner);
+    rig.s1();
+    rig.panel("implementa");
+    let id = ask(&mut rig, "Converter SQL");
+    assert!(rig.s.start_suggestion_worktree("implementa", &id, worktree_job()));
+    assert!(rig.s.pending_suggestion("implementa", &id).is_some());
+    rig.s.settle().await;
+    assert_eq!(rig.s.settled_as(&id), Some(SuggestionEnd::Started));
+    assert!(rig.s.tabs().iter().any(|t| t.cwd == "/repo/.claude/worktrees/T1"));
+}
+
+#[test]
+fn a_folder_known_not_to_be_a_repo_offers_no_worktree() {
+    let mut rig = fixture();
+    let id = ask(&mut rig, "x");
+    assert!(rig.s.can_branch("implementa"));
+    rig.s.apply_git(crate::git_ops::GitSnapshot { roots: vec![("/repo".into(), Some(Vec::new()))], tabs: Vec::new() });
+    assert!(!rig.s.can_branch("implementa"));
+    assert!(!rig.s.start_suggestion_worktree("implementa", &id, worktree_job()));
+    assert!(rig.runner.commands().iter().all(|c| !c.starts_with("git worktree add")));
+    assert!(rig.s.pending_suggestion("implementa", &id).is_some());
+    assert_eq!(
+        rig.s.banner(),
+        Some("/repo não é um repositório git, então não dá para criar worktree. Use “iniciar localmente”.")
+    );
+}

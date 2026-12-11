@@ -3,7 +3,7 @@ use std::rc::Rc;
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, IntoElement, PathPromptOptions, Render, WeakEntity, Window,
 };
-use mx_core::model::{FeatureOrHotfixKind, SuggestionEnd};
+use mx_core::model::FeatureOrHotfixKind;
 use mx_store::{DocPlace, NewTask};
 
 use crate::app::menus::{Place, folder_or_loose};
@@ -202,7 +202,7 @@ pub fn new_task(root: &str, feature: Option<String>, window: &mut Window, cx: &m
 }
 
 /// The "iniciar com worktree" of a suggested task: the same form, and the new session starts
-/// with the suggestion's prompt. The suggestion is settled once the form is sent.
+/// with the suggestion's prompt. The suggestion is settled once the session opens.
 pub fn suggestion_task(tab: &str, task: &str, window: &mut Window, cx: &mut App) {
     let store = ui::store(cx);
     let (Some(t), Some(s)) = (store.tab(tab), store.pending_suggestion(tab, task)) else { return };
@@ -220,8 +220,7 @@ pub fn suggestion_task(tab: &str, task: &str, window: &mut Window, cx: &mut App)
                 s.show_banner(crate::app::suggestions::WITHDRAWN);
                 return;
             }
-            s.new_task(job);
-            s.settle_suggestion(&tab, &task, SuggestionEnd::Started);
+            s.start_suggestion_worktree(&tab, &task, job);
         });
     });
 }
@@ -238,6 +237,7 @@ fn task_of(r: &FormResult, root: &str, feature: Option<String>, prompt: Option<S
         prompt,
         select: true,
         reply: None,
+        suggestion: None,
     })
 }
 

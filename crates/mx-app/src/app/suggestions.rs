@@ -47,7 +47,7 @@ pub fn details(tab: &str, task: &str, cx: &mut App) {
     let dialog = SuggestionDialog {
         tab: tab.to_owned(),
         from: store.title(t),
-        can_branch: !t.loose,
+        can_branch: store.can_branch(tab),
         task: s.clone(),
         prompt_open: false,
         generation: ui::upcoming(cx),
