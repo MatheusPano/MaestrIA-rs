@@ -225,6 +225,18 @@ pub fn open(section: Section, _window: &mut Window, cx: &mut App) {
     ui::show(|_| Layer::Settings(view), cx);
 }
 
+/// O menu do plugin (o mesmo das configurações) onde o botão direito caiu: o do
+/// ícone na barra.
+pub fn plugin_menu_at(plugin: &str, at: gpui::Point<gpui::Pixels>, cx: &mut App) {
+    let host = ui::host(cx);
+    let store = &host.read(cx).store;
+    let Some(info) = store.plugins().and_then(|r| r.get(plugin)) else { return };
+    let row = plugin_row(&info, keymap::clash_warnings(store, plugin), store);
+    let entries = crate::chrome::settings::plugin_menu(&row, plugin_auto(store).on);
+    let id = plugin.to_owned();
+    ui::menu(entries, at, move |a, window, cx| act(SettingsAction::Plugin(id.clone(), a), window, cx), cx);
+}
+
 fn plugins(cx: &App) -> Option<mx_plugins::Plugins> {
     ui::store(cx).plugins().cloned()
 }
@@ -306,6 +318,7 @@ fn act(action: SettingsAction, window: &mut Window, cx: &mut App) {
         S::Plugin(id, PluginMenuAction::Remove) => crate::plugin_ui::confirm_uninstall(&id, cx),
         S::Plugin(id, PluginMenuAction::Configure) => crate::plugin_ui::open_settings(&id, window, cx),
         S::Plugin(id, PluginMenuAction::Log) => crate::plugin_ui::open_log(&id, window, cx),
+        S::Plugin(id, PluginMenuAction::Details) => crate::plugin_ui::open_details(&id, window, cx),
         S::InstallPlugin => crate::plugin_ui::open_install(window, cx),
         S::OpenCatalog => crate::plugin_ui::open_catalog(window, cx),
         S::SetPluginAutoUpdate(on) => ui::act(cx, |s| s.set_plugin_auto_update(on)),

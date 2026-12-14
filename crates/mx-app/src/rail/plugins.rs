@@ -1,5 +1,5 @@
 use gpui::{
-    AnyElement, App, AppContext, Context, Entity, InteractiveElement, IntoElement, ParentElement, Render,
+    AnyElement, App, AppContext, Context, Entity, InteractiveElement, IntoElement, MouseButton, ParentElement, Render,
     SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
 };
 use mx_plugins::rail::{RailBadge, rail_tooltip};
@@ -69,6 +69,7 @@ pub fn button(mx: &Mx, host: &Entity<StoreHost>, at: usize, item: RailItem) -> A
     let color = if item.current { mx.fg } else { mx.fg_faint };
     let (click_host, drop_host) = (host.clone(), host.clone());
     let id = item.id.clone();
+    let menu_id = item.id.clone();
     let drag = RailDrag { id: item.id.clone(), icon: item.icon.clone(), dir: item.dir.clone() };
     let badge: Option<AnyElement> = match &item.badge {
         Some(RailBadge::Busy) => Some(div().size(px(8.)).rounded(px(4.)).bg(mx.accent).border_1().border_color(mx.canvas).into_any_element()),
@@ -82,6 +83,11 @@ pub fn button(mx: &Mx, host: &Entity<StoreHost>, at: usize, item: RailItem) -> A
             let id = id.clone();
             crate::remote::set_shown(false, cx);
             update_store(&click_host, cx, |s| s.show_sidebar_view(Some(&id)))
+        })
+        // O botão direito: o menu do plugin, com os detalhes e o remover.
+        .on_mouse_down(MouseButton::Right, move |ev, _, cx: &mut App| {
+            cx.stop_propagation();
+            crate::app::settings::plugin_menu_at(&menu_id, ev.position, cx)
         })
         .on_drag(drag, |d: &RailDrag, _, _, cx| cx.new(|_| d.clone()))
         .drag_over::<RailDrag>(|s, _, _, _| s.border_color(gpui::transparent_black()).bg(gpui::transparent_black()))

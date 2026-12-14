@@ -1,4 +1,5 @@
 mod catalog;
+mod details;
 mod floats;
 mod folder_picker;
 mod form;
@@ -50,6 +51,12 @@ pub fn open_log(plugin: &str, window: &mut Window, cx: &mut App) {
     let Some(layer) = cx.try_global::<LayerHandle>().and_then(|h| h.0.upgrade()) else { return };
     let plugin = plugin.to_owned();
     layer.update(cx, |l, cx| l.open_log(&plugin, window, cx));
+}
+
+pub fn open_details(plugin: &str, window: &mut Window, cx: &mut App) {
+    let Some(layer) = cx.try_global::<LayerHandle>().and_then(|h| h.0.upgrade()) else { return };
+    let plugin = plugin.to_owned();
+    layer.update(cx, |l, cx| l.open_details(&plugin, window, cx));
 }
 
 pub fn open_catalog(_window: &mut Window, cx: &mut App) {
