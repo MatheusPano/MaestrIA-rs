@@ -263,7 +263,7 @@ waitingPermission red; idle/ready green; starting purple; others faint.
 depend on it). Every event sets `lastEventAt = now`, `sessionId = payload.session_id ?? old`,
 `permissionMode = payload.permission_mode ?? old`.
 - Event with non-empty `agent_id` (subagent/fork): if `SubagentStop` → remove id from
-  `forkIds`, `forksOut = max(0, forksOut-1)`; else add id, and if `forkIds.length >
+  `forkIds`, `forksOut = max(0, forksOut-1)`; else if `PreToolUse` add id, and if `forkIds.length >
   forksOut` → `forksOut = forkIds.length`. `PreToolUse` → `tools++`; `PostToolUse` →
   record touched file. **Status unchanged.** Return.
 - `SubagentStop` without agent_id → `forksOut = max(0, forksOut-1)`. Return.

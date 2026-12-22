@@ -68,7 +68,7 @@ pub fn apply_with_home(
     if let Some(fork) = s(p, "agent_id").filter(|f| !f.is_empty()) {
         if event == FORK_END {
             fork_done(st, Some(fork));
-        } else if !st.fork_ids.iter().any(|f| f == fork) {
+        } else if event == "PreToolUse" && !st.fork_ids.iter().any(|f| f == fork) {
             st.fork_ids.push(fork.to_owned());
             if st.fork_ids.len() > st.forks_out {
                 st.forks_out = st.fork_ids.len();
@@ -180,6 +180,9 @@ pub fn apply_with_home(
             if let Some(full) = closing.map(str::trim).filter(|c| !c.is_empty()) {
                 st.last_message_full = Some(full.to_owned());
             }
+            if let Some(tasks) = p.get("background_tasks").and_then(Value::as_array) {
+                forks_sync(st, tasks);
+            }
         }
         "SessionEnd" => {
             let reason = match p.get("reason").filter(|v| !v.is_null()) {
@@ -204,10 +207,24 @@ fn clear_tool(st: &mut HookState) {
 }
 
 fn fork_done(st: &mut HookState, id: Option<&str>) {
+    let known = st.fork_ids.len();
     if let Some(id) = id {
         st.fork_ids.retain(|f| f != id);
     }
-    st.forks_out = st.forks_out.saturating_sub(1);
+    if st.fork_ids.len() < known || st.forks_out > known {
+        st.forks_out = st.forks_out.saturating_sub(1);
+    }
+}
+
+fn forks_sync(st: &mut HookState, tasks: &[Value]) {
+    let is = |t: &Value, key: &str, want: &str| t.get(key).and_then(Value::as_str) == Some(want);
+    st.fork_ids = tasks
+        .iter()
+        .filter(|t| is(t, "type", "subagent") && is(t, "status", "running"))
+        .filter_map(|t| t.get("id").and_then(Value::as_str))
+        .map(str::to_owned)
+        .collect();
+    st.forks_out = st.fork_ids.len();
 }
 
 fn forks_clear(st: &mut HookState) {

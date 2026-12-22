@@ -274,6 +274,65 @@ fn forks_are_counted_by_spawn_and_by_distinct_agent_ids() {
     assert_eq!(s.status, ClaudeStatus::Idle);
 }
 
+fn fork(s: &mut HookState, event: &str, id: &str, name: &str) {
+    fire(s, event, json!({"tool_name": name, "agent_id": id}));
+}
+
+#[test]
+fn a_tool_result_arriving_after_the_subagent_stopped_does_not_count_it_again() {
+    let mut s = HookState::new();
+    for id in ["a1", "a2"] {
+        tool(&mut s, "PreToolUse", "Agent", json!({}));
+        fork(&mut s, "PreToolUse", id, "Bash");
+    }
+    fire(&mut s, "Stop", json!({}));
+    for (id, left) in [("a1", 1), ("a2", 0)] {
+        fork(&mut s, "PreToolUse", id, "SubagentHandback");
+        fire(&mut s, "SubagentStop", json!({"agent_id": id}));
+        fork(&mut s, "PostToolUse", id, "SubagentHandback");
+        assert_eq!(s.forks_out, left);
+        assert_eq!(s.fork_ids.len(), left);
+    }
+}
+
+#[test]
+fn a_subagent_resumed_by_a_message_counts_again_until_it_stops() {
+    let mut s = HookState::new();
+    tool(&mut s, "PreToolUse", "Agent", json!({}));
+    for _ in 0..2 {
+        fork(&mut s, "PreToolUse", "a1", "SubagentHandback");
+        assert_eq!(s.forks_out, 1);
+        fire(&mut s, "SubagentStop", json!({"agent_id": "a1"}));
+        fork(&mut s, "PostToolUse", "a1", "SubagentHandback");
+        assert_eq!(s.forks_out, 0);
+    }
+}
+
+#[test]
+fn stop_takes_the_running_subagents_from_its_background_tasks() {
+    let mut s = HookState::new();
+    for _ in 0..3 {
+        tool(&mut s, "PreToolUse", "Agent", json!({}));
+    }
+    fork(&mut s, "PreToolUse", "killed", "Bash");
+    fire(
+        &mut s,
+        "Stop",
+        json!({"background_tasks": [
+            {"id": "a1", "type": "subagent", "status": "running"},
+            {"id": "a2", "type": "subagent", "status": "completed"},
+            {"id": "b1", "type": "shell", "status": "running"},
+        ]}),
+    );
+    assert_eq!(s.fork_ids, ["a1"]);
+    assert_eq!(s.forks_out, 1);
+    fire(&mut s, "SubagentStop", json!({"agent_id": "a2"}));
+    assert_eq!(s.forks_out, 1);
+    fire(&mut s, "Stop", json!({"background_tasks": []}));
+    assert_eq!(s.forks_out, 0);
+    assert!(s.fork_ids.is_empty());
+}
+
 #[test]
 fn exit_plan_mode_captures_plans_deduplicated_and_capped() {
     let mut s = HookState::new();

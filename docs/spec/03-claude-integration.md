@@ -140,7 +140,7 @@ It adds to (does not replace) the user's MCP servers — `--strict-mcp-config` i
 `SessionStart, SessionEnd, UserPromptSubmit, PreToolUse(*), PostToolUse(*), PostToolUseFailure(*),
 Notification, Stop, StopFailure, SubagentStop`. Payload keys read: `hook_event_name, session_id,
 permission_mode, agent_id, prompt, user_input, tool_name, tool_input, is_interrupt, error,
-notification_type, message, last_assistant_message, reason, end_reason, cwd`.
+notification_type, message, last_assistant_message, background_tasks, reason, end_reason, cwd`.
 
 ### 1.5 `HookState` (per Claude tab)
 
@@ -198,7 +198,8 @@ s.permissionMode = payload.permission_mode (if string) else keep
 fork = payload.agent_id
 if fork is non-empty string:                      // event fired by a subagent on the parent's hook
     if event == "SubagentStop": forkDone(s, fork)
-    else if s.forkIds.insert(fork) (newly added) and s.forkIds.len > s.forksOut:
+    else if event == "PreToolUse" and s.forkIds.insert(fork) (newly added) and s.forkIds.len > s.forksOut:
+        // PreToolUse only: the PostToolUse of SubagentHandback arrives after SubagentStop (Claude Code 2.1.355)
         s.forksOut = s.forkIds.len
     if event == "PreToolUse":  s.tools += 1
     if event == "PostToolUse": touch(s, payload)
@@ -240,6 +241,8 @@ match event:
       closing = payload.last_assistant_message
       lastMessage = clip(closing, 90) ?? keep
       if closing non-null and closing.trim() non-empty: lastMessageFull = closing.trim()
+      if payload.background_tasks is an array:                      // a killed agent sends no SubagentStop
+          forkIds = ids of the tasks with type "subagent" and status "running"; forksOut = forkIds.len
   "SessionEnd":
       reason = payload.reason ?? payload.end_reason ?? "other"
       status = (reason in {"resume","clear"}) ? ready : ended
@@ -249,7 +252,8 @@ match event:
 
 Helpers:
 
-- `forkDone(s, id?)`: if id → `forkIds.remove(id)`; `if forksOut > 0 { forksOut -= 1 }` (floor 0).
+- `forkDone(s, id?)`: if id → `forkIds.remove(id)`; `forksOut -= 1` (floor 0) only if it removed one or some spawn has no known id
+  (`forksOut > forkIds.len` before the removal).
 - `forksClear(s)`: `forkIds.clear(); forksOut = 0`.
 - `asked(s, input)`: input must be object with non-empty array `questions`; `questions = len`; if first element
   is an object: `question = clip(first.header, 24) ?? clip(first.question, 60)` (if first is not an object,
