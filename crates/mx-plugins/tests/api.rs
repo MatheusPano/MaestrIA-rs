@@ -207,7 +207,7 @@ async fn an_embedded_shell_is_owned_and_carries_its_tag() {
     assert_eq!(out.unwrap().to_string(), r#"{"tabId":"tab8"}"#);
     assert_eq!(
         host.calls(),
-        [r#"shell OpenShell { cwd: None, command: Some("docker exec -it db sh"), label: None, owned: true, tag: Some("e:db"), embedded: true }"#]
+        [r#"shell OpenShell { cwd: None, command: Some("docker exec -it db sh"), label: None, owned: true, tag: Some("e:db"), embedded: true, shell_of: None }"#]
     );
 }
 
@@ -238,6 +238,7 @@ fn session(id: &str, owner: Option<&str>, tag: Option<&str>) -> SessionJson {
         owner: owner.map(str::to_owned),
         owner_tag: tag.map(str::to_owned),
         embedded: false,
+        shell_of: None,
         screen: Some("desk/2".into()),
         screens: vec![Some("desk/2".into()), None],
         restored: None,

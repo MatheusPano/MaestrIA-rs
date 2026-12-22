@@ -29,6 +29,9 @@ impl Store {
         if !self.is_open(id) {
             return;
         }
+        if self.tab(id).is_some_and(|t| t.shell_of.is_some()) {
+            return self.hide_shell(id);
+        }
         if self.shared_here(id) {
             self.leave_here(id);
             return;
@@ -43,6 +46,10 @@ impl Store {
 
     pub fn close_tab(&mut self, id: &str) -> Option<Tab> {
         let at = self.pos(id)?;
+        for shell in self.every_shell_of(id) {
+            self.close_tab(&shell);
+        }
+        let at = self.pos(id).unwrap_or(at);
         let passive = {
             let t = &mut self.tabs[at];
             t.armed = false;
@@ -61,6 +68,9 @@ impl Store {
             });
         }
         let tab = self.tabs.remove(at);
+        if self.peek.as_deref() == Some(id) {
+            self.peek = None;
+        }
         self.drop_everywhere(id);
         self.closing_view(id);
         self.timers.cancel(&TimerKey::Settle(id.to_owned()));

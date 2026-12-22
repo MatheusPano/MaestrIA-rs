@@ -42,6 +42,7 @@ impl Store {
             typography: c.typography,
             cursor_shape: c.cursor_shape,
             pane_open: c.pane_open,
+            hidden_shell_peek: c.hidden_shell_peek,
             equalize_shape: c.equalize_shape,
             focus_follows_mouse: c.focus_follows_mouse,
             sidebar_width: c.sidebar_width,
@@ -116,7 +117,9 @@ impl Store {
                     tab.done = entry.done;
                     tab.in_active_tray = entry.in_active_tray;
                     tab.hotkey = entry.hotkey.as_deref().and_then(crate::tabs_ops::valid_hotkey);
-                    tab.memberships = entry.memberships.clone();
+                    if entry.shell_of.is_none() {
+                        tab.memberships = entry.memberships.clone();
+                    }
                     if known_group.is_some() {
                         tab.group_id = known_group;
                     }
@@ -124,8 +127,39 @@ impl Store {
             }
             restored.push(id);
         }
+        self.relink_hidden_shells(layout, &mut restored);
         self.restoring = false;
         restored
+    }
+
+    fn relink_hidden_shells(&mut self, layout: &Layout, restored: &mut [Option<String>]) {
+        let now = self.now();
+        let entries: Vec<PaneEntry> = layout.panes.iter().map(|p| PaneEntry::parse(p, now)).collect();
+        let mut hidden = Vec::new();
+        for (i, e) in entries.iter().enumerate() {
+            if let Some(owner) = &e.shell_of
+                && let Some(shell) = restored[i].take()
+            {
+                hidden.push((shell, owner.clone()));
+            }
+        }
+        for (shell, old_owner) in hidden {
+            let owner = entries
+                .iter()
+                .zip(restored.iter())
+                .find(|(e, _)| e.shell_of.is_none() && [&e.tab_id, &e.shell_owner_id].iter().any(|id| id.as_deref() == Some(old_owner.as_str())))
+                .and_then(|(_, id)| id.clone());
+            match owner {
+                Some(owner) => {
+                    if let Some(tab) = self.tab_mut(&shell) {
+                        tab.shell_of = Some(owner);
+                    }
+                }
+                None => {
+                    self.close_tab(&shell);
+                }
+            }
+        }
     }
 
     fn restore_sessions_tree(&mut self, layout: &Layout, restored: &[Option<String>]) {
@@ -182,6 +216,9 @@ impl Store {
             .clone()
             .filter(|id| self.feature_by_id(id).is_some());
         self.adopting = self.adoptable(e);
+        if e.kind == PaneKind::Shell && e.shell_of.is_some() && self.adopting.is_none() {
+            return None;
+        }
         let id = match e.kind {
             PaneKind::Browser => return None,
             PaneKind::Reader => {
@@ -213,7 +250,13 @@ impl Store {
                     .launcher
                     .clone()
                     .filter(|l| self.launcher_by_id(l).is_some());
-                self.open_shell(&folder, Some(&cwd), None, feature.as_deref(), launcher.as_deref())
+                let hidden = e.shell_of.is_some();
+                let id = self.open_shell_with(&folder, Some(&cwd), None, feature.as_deref(), launcher.as_deref(), !hidden);
+                if hidden && let Some(tab) = self.tab_mut(&id) {
+                    tab.embedded = true;
+                    tab.shell_of = e.shell_of.clone();
+                }
+                id
             }
         };
         self.adopting = None;

@@ -31,12 +31,15 @@ impl Store {
         let ids = |keep: fn(&mx_core::model::Tab) -> bool| self.tabs.iter().filter(|t| keep(t)).map(|t| t.id.clone()).collect();
         Some(Away {
             claudes: ids(|t| t.can_hibernate()),
-            shells: ids(|t| t.kind == TabKind::Shell && !t.exited && t.launcher_id.is_none() && t.owner.is_none()),
+            shells: ids(|t| t.kind == TabKind::Shell && !t.exited && t.launcher_id.is_none() && t.owner.is_none() && t.shell_of.is_none()),
             after: std::time::Duration::from_secs(self.prefs.hibernate_minutes as u64 * 60),
         })
     }
 
     pub fn hibernate(&mut self, id: &str) {
+        if self.hibernate_refusal(id).is_some() {
+            return;
+        }
         let Some(t) = self.tab_mut(id) else { return };
         if !t.can_hibernate() {
             return;

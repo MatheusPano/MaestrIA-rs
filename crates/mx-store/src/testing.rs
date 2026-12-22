@@ -51,6 +51,7 @@ pub struct TermLog {
     pub kept: bool,
     pub slept: bool,
     pub bash_tool: bool,
+    pub running: bool,
     pub screen: TermText,
     pub styled: TermScreen,
     pub raw: Vec<String>,
@@ -153,6 +154,10 @@ impl Term for FakeTerm {
         self.log().bash_tool
     }
 
+    fn runs_command(&self) -> bool {
+        self.log().running
+    }
+
     fn exited(&self) -> bool {
         self.log().exited
     }
@@ -180,6 +185,8 @@ impl Term for FakeTerm {
     }
 }
 
+pub const ANY_TAB: &str = "*";
+
 #[derive(Default)]
 pub struct FakeTerms {
     logs: Mutex<HashMap<String, Arc<Mutex<TermLog>>>>,
@@ -192,7 +199,8 @@ pub struct FakeTerms {
 
 impl FakeTerms {
     fn output_of(&self, tab: &str) -> Option<Arc<dyn OutputTap>> {
-        self.outputs.lock().unwrap().get(tab).cloned()
+        let outputs = self.outputs.lock().unwrap();
+        outputs.get(tab).or_else(|| outputs.get(ANY_TAB)).cloned()
     }
 
     pub fn log(&self, tab: &str) -> TermLog {

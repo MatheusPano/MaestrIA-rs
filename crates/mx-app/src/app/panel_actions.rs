@@ -35,7 +35,10 @@ pub fn run(id: &str, action: A, window: &mut Window, cx: &mut App) {
     match action {
         A::Relaunch => ui::act(cx, |s| s.relaunch(&id)),
         A::Wake => ui::act(cx, |s| s.wake(&id)),
-        A::Hibernate => ui::act(cx, |s| s.hibernate(&id)),
+        A::Hibernate => ui::act(cx, |s| match s.hibernate_refusal(&id) {
+            Some(msg) => s.show_banner_with(&msg, false),
+            None => s.hibernate(&id),
+        }),
         A::Rename => {
             let title = ui::store(cx).title_of(&id);
             dialogs::prompt("Renomear painel", "Título", &title, move |text, cx| ui::act(cx, |s| s.rename_tab(&id, &text)), window, cx);
@@ -60,7 +63,7 @@ pub fn run(id: &str, action: A, window: &mut Window, cx: &mut App) {
         A::SetDone(done) => set_done(&id, done, window, cx),
         A::SetActiveTray(on) => ui::act(cx, |s| s.set_in_active_tray(&id, on)),
         A::PluginCommand(command) => ui::act(cx, |s| s.run_plugin_command(&command, Some(&id), None)),
-        A::Close => drop(ui::act(cx, |s| s.close_tab(&id))),
+        A::Close => crate::app::confirms::close_session(&id, cx),
         _ => {}
     }
 }

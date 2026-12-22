@@ -271,3 +271,28 @@ fn a_dialog_an_action_asks_for_is_an_error_for_plugins() {
         Err("\"settings\" abre uma janela do app — plugin não roda essa ação".to_owned())
     );
 }
+
+#[test]
+fn the_close_key_on_a_session_with_a_busy_shell_asks_the_ui_first() {
+    let mut r = rig();
+    let c1 = r.claude("c1");
+    let sh = r.hidden_shell(&c1, "build");
+    r.terms.edit(&sh, |l| l.running = true);
+    assert_eq!(run_action(&mut r.s, Action::Close), Some(UiRequest::CloseSession { tab_id: c1.clone() }));
+    assert!(r.s.tab(&c1).is_some());
+    r.terms.edit(&sh, |l| l.running = false);
+    assert_eq!(run_action(&mut r.s, Action::Close), None);
+    assert!(r.s.tab(&c1).is_none());
+}
+
+#[test]
+fn the_close_key_while_peeking_closes_only_the_peek() {
+    let mut r = rig();
+    let c1 = r.claude("c1");
+    let sh = r.hidden_shell(&c1, "build");
+    r.s.peek_shell(&sh);
+    assert_eq!(run_action(&mut r.s, Action::Close), None);
+    assert_eq!(r.s.peek(), None);
+    assert!(r.s.tab(&c1).is_some());
+    assert!(r.s.tab(&sh).is_some());
+}

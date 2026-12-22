@@ -45,8 +45,11 @@ impl Store {
         let ending = self.quitting && !self.keep_sessions;
         let panes: Vec<Obj> = open
             .iter()
-            .filter_map(|t| t.to_json().as_object().cloned())
-            .map(|mut pane| {
+            .filter_map(|t| t.to_json().as_object().cloned().map(|pane| (t, pane)))
+            .map(|(t, mut pane)| {
+                if !pane.contains_key("tabId") && !self.every_shell_of(&t.id).is_empty() {
+                    pane.insert("shellOwnerId".into(), serde_json::json!(t.id));
+                }
                 if ending {
                     pane.remove("tabId");
                 }
@@ -88,6 +91,7 @@ impl Store {
             typography: p.typography.clone(),
             cursor_shape: p.cursor_shape,
             pane_open: p.pane_open,
+            hidden_shell_peek: p.hidden_shell_peek,
             equalize_shape: p.equalize_shape,
             focus_follows_mouse: p.focus_follows_mouse,
             shortcuts: p.shortcuts.clone(),
